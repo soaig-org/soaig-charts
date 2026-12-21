@@ -1,0 +1,72 @@
+suite: control plane
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.database.existingSecret: database
+tests:
+  - it: accepts only the pods of its gateways
+    template: control-plane/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_KUBERNETES_SERVICE_ACCOUNTS, value: "edge:soaig-gateway"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_DATABASE_URL, valueFrom: {secretKeyRef: {name: database, key: uri}}}
+
+  - it: lets the DNS give every instance
+    template: control-plane/services.yaml
+    documentIndex: 0
+    asserts:
+      - equal: {path: metadata.name, value: soaig-control-plane}
+      - equal: {path: spec.clusterIP, value: None}
+
+  - it: may only review tokens
+    template: control-plane/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal: {path: metadata.name, value: edge-soaig-token-review}
+      - equal: {path: rules, value: [{apiGroups: [authentication.k8s.io], resources: [tokenreviews], verbs: [create]}]}
+
+  - it: generates an administrator token
+    template: control-plane/admin-token.yaml
+    asserts:
+      - matchRegex: {path: data.token, pattern: "^[A-Za-z0-9+/=]{64}$"}
+  - it: keeps the token of the cluster at each upgrade
+    template: control-plane/admin-token.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret": {gvr: {version: v1, resource: secrets}, namespaced: true}
+      objects:
+        - {apiVersion: v1, kind: Secret, metadata: {name: soaig-admin, namespace: edge}, data: {token: a2VwdA==}}
+    asserts:
+      - equal: {path: data.token, value: a2VwdA==}
+  - it: uses the token given
+    template: control-plane/deployment.yaml
+    set:
+      controlPlane.adminToken: {existingSecret: mine, key: admin}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_ADMIN_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: admin}}}
+  - it: generates no token when one is given
+    template: control-plane/admin-token.yaml
+    set:
+      controlPlane.adminToken.existingSecret: mine
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: opens the Admin API to the namespace, and to whom is added
+    template: control-plane/networkpolicy.yaml
+    set:
+      controlPlane.networkPolicy.adminFrom: [{namespaceSelector: {matchLabels: {team: ops}}}]
+    asserts:
+      - equal:
+          path: spec.ingress[1]
+          value:
+            ports: [{port: admin}]
+            from: [{podSelector: {}}, {namespaceSelector: {matchLabels: {team: ops}}}]
+  - it: can do without network policy
+    template: control-plane/networkpolicy.yaml
+    set: {controlPlane.networkPolicy.enabled: false}
+    asserts:
+      - hasDocuments: {count: 0}

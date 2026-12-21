@@ -1,0 +1,23 @@
+{{- $context := dict "root" $ "component" "gateway" -}}
+{{- $values := .Values.gateway.service -}}
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+  {{- with $values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ $values.type }}
+  {{- with $values.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  selector:
+    {{- include "soaig.selectorLabels" $context | nindent 4 }}
+  # The status port is left out on purpose: it shows metrics and targets.
+  ports:
+    - {name: http, port: {{ $values.httpPort }}, targetPort: http}
+    {{- if .Values.gateway.tls.existingSecret }}
+    - {name: https, port: {{ $values.httpsPort }}, targetPort: https}
+    {{- end }}

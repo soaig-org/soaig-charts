@@ -1,0 +1,45 @@
+# {{ template "chart.name" . }}
+
+{{ template "chart.description" . }}. This chart installs the control plane, and gateways that find it alone.
+
+## Install
+
+The control plane needs a PostgreSQL database, and reads its address in a secret:
+
+```bash
+kubectl create namespace soaig
+kubectl --namespace soaig create secret generic soaig-database \
+  --from-literal=uri='postgres://user:password@host:5432/soaig'
+
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
+  --set controlPlane.database.existingSecret=soaig-database
+```
+
+The secret that CloudNativePG writes, `<cluster>-app`, works as it is. For a trial without database at hand, see [`examples/postgresql.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/postgresql.yaml).
+
+The notes that Helm prints explain how to reach the Admin API. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
+
+## Without control plane
+
+Gateways can also run alone, without database, on a configuration written in the values: see [`examples/standalone.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/standalone.yaml).
+
+## How it works
+
+- **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
+- **Identity**: a gateway presents the token that Kubernetes gives to its pod. The control plane has it checked by Kubernetes, and only accepts the service account of this installation. There is nothing to register, even when the autoscaler adds pods.
+- **Readiness**: a pod receives traffic once it has applied its configuration.
+- **Certificates**: a job creates the authority at installation, and a scheduled one renews the certificate of the control plane every month.
+- **Failure**: when the control plane or the database is down, gateways keep serving, and their containers can restart. A new pod waits for the control plane.
+
+## Know before you use it
+
+- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it.
+- With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
+- The Admin API speaks plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
+- The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
+
+{{ template "chart.requirementsSection" . }}
+
+Kubernetes {{ template "chart.kubeVersion" . }}. The tests run on 1.37.
+
+{{ template "chart.valuesSection" . }}

@@ -1,0 +1,18 @@
+{{- $components := list "gateway" -}}
+{{- if .Values.controlPlane.enabled -}}
+{{- $components = append $components "control-plane" -}}
+{{- end -}}
+{{- range $components }}
+{{- $context := dict "root" $ "component" . }}
+---
+# Maintenance of the nodes stops one pod at a time.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+{{- end }}

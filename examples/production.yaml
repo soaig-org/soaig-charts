@@ -1,0 +1,25 @@
+# A gateway open to the Internet, that grows with the traffic. The secrets and
+# the PostgreSQL cluster "soaig-db" (CloudNativePG here) are created before.
+controlPlane:
+  database:
+    existingSecret: soaig-db-app
+
+gateway:
+  service:
+    type: LoadBalancer
+    # Keeps the address of the clients, for quotas and address filters.
+    externalTrafficPolicy: Local
+  tls:
+    # Written and renewed by cert-manager for example.
+    existingSecret: api-example-com-tls
+  redis:
+    existingSecret: soaig-valkey
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 20
+  podMonitor:
+    enabled: true
+  resources:
+    requests: {cpu: "1", memory: 512Mi}
+    limits: {cpu: "2", memory: 1Gi}

@@ -1,0 +1,72 @@
+{{- if .Values.controlPlane.enabled -}}
+{{- $context := dict "root" $ "component" "control-plane" "values" .Values.controlPlane -}}
+{{- $values := .Values.controlPlane -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  replicas: {{ $values.replicas }}
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "soaig.labels" $context | nindent 8 }}
+      {{- with $values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "soaig.fullname" . }}-control-plane
+      enableServiceLinks: false
+      {{- include "soaig.podSecurity" . | nindent 6 }}
+      {{- include "soaig.scheduling" $context | trim | nindent 6 }}
+      containers:
+        - name: control-plane
+          {{- include "soaig.image" (dict "root" $ "image" $values.image) | nindent 10 }}
+          {{- include "soaig.containerSecurity" . | nindent 10 }}
+          env:
+            - name: SOAIG_DATABASE_URL
+              valueFrom: {secretKeyRef: {name: {{ $values.database.existingSecret }}, key: {{ $values.database.key }}}}
+            - name: SOAIG_ADMIN_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ include "soaig.adminSecret" . }}, key: {{ $values.adminToken.key }}}}
+            - name: SOAIG_KUBERNETES_SERVICE_ACCOUNTS
+              value: {{ .Release.Namespace }}:{{ include "soaig.fullname" . }}-gateway
+            {{- with include "soaig.settings" $values.settings }}
+            {{- trim . | nindent 12 }}
+            {{- end }}
+          ports:
+            - {name: admin, containerPort: 8001}
+            - {name: sync, containerPort: 8005}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          # The first start creates the tables.
+          startupProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tls, mountPath: /etc/soaig/tls, readOnly: true}
+            {{- with $values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        # Written by the certificates job. The pod waits for it.
+        - name: tls
+          secret:
+            secretName: {{ include "soaig.fullname" . }}-control-plane-tls
+            defaultMode: 0440
+        {{- with $values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

@@ -1,0 +1,32 @@
+suite: certificates
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.database.existingSecret: database
+tests:
+  - it: names the control plane in every form a gateway may use
+    template: certificates/jobs.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - soaigctl
+            - kubernetes-certs
+            - --name=soaig
+            - --host=soaig-control-plane
+            - --host=soaig-control-plane.edge.svc
+            - --host=soaig-control-plane.edge.svc.cluster.local
+
+  - it: renews with the same pod
+    template: certificates/jobs.yaml
+    documentIndex: 1
+    asserts:
+      - equal: {path: "spec.jobTemplate.spec.template.spec.containers[0].command[1]", value: kubernetes-certs}
+      - equal: {path: spec.schedule, value: "17 3 1 * *"}
+
+  - it: reads no secret but the authority
+    template: certificates/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal: {path: "rules[1]", value: {apiGroups: [""], resources: [secrets], resourceNames: [soaig-authority], verbs: [get]}}
+      - lengthEqual: {path: rules, count: 4}

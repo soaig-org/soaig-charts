@@ -1,0 +1,34 @@
+suite: gateway without control plane
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.enabled: false
+  gateway.config: {format: soaig/v1, services: [{name: orders, host: orders}]}
+tests:
+  - it: reads its file, and restarts when it changes
+    templates: [gateway/deployment.yaml, gateway/config.yaml]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_CONFIG, value: /etc/soaig/config/soaig.yaml}
+        template: gateway/deployment.yaml
+      - exists: {path: "spec.template.metadata.annotations['checksum/config']"}
+        template: gateway/deployment.yaml
+      - matchRegex: {path: "data['soaig.yaml']", pattern: "host: orders"}
+        template: gateway/config.yaml
+
+  - it: installs nothing of the control plane
+    templates:
+      - control-plane/deployment.yaml
+      - control-plane/services.yaml
+      - control-plane/rbac.yaml
+      - control-plane/networkpolicy.yaml
+      - control-plane/admin-token.yaml
+      - certificates/jobs.yaml
+      - certificates/rbac.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: protects only the gateways from maintenance
+    template: disruptionbudgets.yaml
+    asserts:
+      - hasDocuments: {count: 1}

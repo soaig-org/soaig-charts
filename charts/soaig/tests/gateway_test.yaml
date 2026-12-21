@@ -1,0 +1,128 @@
+suite: gateway
+templates: [gateway/deployment.yaml, gateway/config.yaml, gateway/service.yaml, gateway/autoscaler.yaml, gateway/podmonitor.yaml]
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.database.existingSecret: database
+tests:
+  - it: finds the control plane by its name and proves who it is with its own token
+    template: gateway/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_CONTROL_PLANE, value: "soaig-control-plane:8005"}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: trust
+            projected:
+              sources:
+                - configMap: {name: soaig-gateway-trust}
+                - serviceAccountToken: {path: token, audience: soaig-control-plane}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+
+  - it: is ready only with a configuration
+    template: gateway/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /ready}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /health}
+
+  - it: runs without privilege
+    template: gateway/deployment.yaml
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+
+  - it: uses the image of the version of the chart
+    template: gateway/deployment.yaml
+    asserts:
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: "^ltoinel/soaig-gateway:[0-9]+\\.[0-9]+\\.[0-9]+"}
+  - it: accepts another image
+    template: gateway/deployment.yaml
+    set:
+      gateway.image: {repository: registry.example/gateway, tag: test}
+      imagePullSecrets: [{name: registry}]
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "registry.example/gateway:test"}
+      - equal: {path: spec.template.spec.imagePullSecrets, value: [{name: registry}]}
+
+  - it: opens HTTPS with the certificates given
+    templates: [gateway/deployment.yaml, gateway/service.yaml]
+    set:
+      gateway.tls: {existingSecret: default-cert, additionalSecrets: [shop-cert]}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_CERTIFICATES_DIR, value: /etc/soaig/certificates}
+        template: gateway/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: certificates
+            projected:
+              sources:
+                - secret:
+                    name: shop-cert
+                    items:
+                      - {key: tls.crt, path: shop-cert/tls.crt}
+                      - {key: tls.key, path: shop-cert/tls.key}
+        template: gateway/deployment.yaml
+      - contains:
+          path: spec.ports
+          content: {name: https, port: 443, targetPort: https}
+        template: gateway/service.yaml
+
+  - it: never publishes the status port
+    template: gateway/service.yaml
+    asserts:
+      - equal: {path: spec.ports, value: [{name: http, port: 80, targetPort: http}]}
+
+  - it: passes Redis and the other settings
+    template: gateway/deployment.yaml
+    set:
+      gateway.redis.existingSecret: redis
+      gateway.settings: {SOAIG_ACCESS_LOG: "off"}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_REDIS_URL, valueFrom: {secretKeyRef: {name: redis, key: url}}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_ACCESS_LOG, value: "off"}
+
+  - it: leaves the number of pods to the autoscaler
+    templates: [gateway/deployment.yaml, gateway/autoscaler.yaml]
+    set:
+      gateway.autoscaling: {enabled: true, minReplicas: 3, maxReplicas: 9}
+    asserts:
+      - notExists: {path: spec.replicas}
+        template: gateway/deployment.yaml
+      - equal: {path: spec.minReplicas, value: 3}
+        template: gateway/autoscaler.yaml
+  - it: has no autoscaler, monitor nor file by default
+    templates: [gateway/autoscaler.yaml, gateway/podmonitor.yaml, gateway/config.yaml]
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: is monitored on the status port
+    template: gateway/podmonitor.yaml
+    set:
+      gateway.podMonitor: {enabled: true, labels: {release: prometheus}}
+    asserts:
+      - equal: {path: metadata.labels.release, value: prometheus}
+      - equal: {path: "spec.podMetricsEndpoints[0]", value: {port: status, path: /metrics, interval: 30s}}
+
+  - it: places the pods as asked
+    template: gateway/deployment.yaml
+    set:
+      gateway.priorityClassName: high
+      gateway.nodeSelector: {pool: edge}
+      gateway.tolerations: [{key: edge, operator: Exists}]
+      gateway.affinity: {nodeAffinity: {}}
+    asserts:
+      - equal: {path: spec.template.spec.priorityClassName, value: high}
+      - equal: {path: spec.template.spec.nodeSelector, value: {pool: edge}}
+      - equal: {path: spec.template.spec.tolerations, value: [{key: edge, operator: Exists}]}
+      - exists: {path: spec.template.spec.affinity}
+      - notExists: {path: spec.template.spec.topologySpreadConstraints}

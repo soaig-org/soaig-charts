@@ -1,0 +1,25 @@
+# Git hooks, installed by `bin/lefthook install`. CI runs the same checks.
+
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets
+      run: bin/gitleaks git --pre-commit --staged --redact --no-banner
+    - name: chart
+      glob: "charts/**"
+      run: bin/helm lint --strict --quiet charts/soaig --values examples/production.yaml
+    - name: shell lint
+      glob: "*.sh"
+      run: shellcheck {staged_files}
+      skip:
+        - run: "! command -v shellcheck"
+
+commit-msg:
+  jobs:
+    - name: conventional commit
+      run: tools/check-commit-message.sh {1}
+
+pre-push:
+  jobs:
+    - name: chart
+      run: tools/check.sh

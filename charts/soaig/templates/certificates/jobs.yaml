@@ -1,0 +1,30 @@
+{{- if .Values.controlPlane.enabled -}}
+{{- $context := dict "root" $ "component" "certificates" -}}
+{{- $pod := include "soaig.certificatesPod" . -}}
+# Runs at installation. A job cannot be modified: its name follows its content.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "soaig.fullname" . }}-certificates-{{ $pod | sha256sum | trunc 8 }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "soaig.labels" $context | nindent 4 }}
+spec:
+  backoffLimit: 6
+  template:
+    {{- $pod | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  schedule: {{ .Values.certificates.renewalSchedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        {{- $pod | nindent 8 }}
+{{- end }}

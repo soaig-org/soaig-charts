@@ -1,0 +1,17 @@
+{{- $name := include "soaig.fullname" . -}}
+Soaig is starting. Follow it with:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $name }}-gateway
+
+The gateway answers in the cluster on http://{{ $name }}-gateway.{{ .Release.Namespace }}:{{ .Values.gateway.service.httpPort }}
+{{- if .Values.controlPlane.enabled }}
+
+To configure it, open the Admin API on your machine:
+
+  export SOAIG_ADMIN_URL=http://localhost:8001
+  export SOAIG_ADMIN_TOKEN=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "soaig.adminSecret" . }} -o jsonpath='{.data.{{ .Values.controlPlane.adminToken.key }}}' | base64 -d)
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $name }}-admin 8001 &
+  soaigctl apply soaig.yaml
+{{- end }}
+
+Documentation: https://soaig.org

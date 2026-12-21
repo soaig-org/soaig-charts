@@ -1,0 +1,3 @@
+# Secrets that Git must never hold. `gitleaks git` reads this file.
+[extend]
+useDefault = true

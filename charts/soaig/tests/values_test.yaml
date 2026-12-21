@@ -1,0 +1,42 @@
+suite: values
+release: {name: prod, namespace: edge}
+tests:
+  - it: needs a database
+    template: gateway/deployment.yaml
+    asserts:
+      - failedTemplate: {errorPattern: "controlPlane.database.existingSecret is required"}
+  - it: needs a configuration without control plane
+    template: gateway/deployment.yaml
+    set: {controlPlane.enabled: false}
+    asserts:
+      - failedTemplate: {errorPattern: "gateway.config is required"}
+  - it: refuses a file that the control plane would ignore
+    template: gateway/deployment.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      gateway.config: {format: soaig/v1}
+    asserts:
+      - failedTemplate: {errorPattern: "only for gateways without control plane"}
+  - it: refuses certificates without a default one
+    template: gateway/deployment.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      gateway.tls.additionalSecrets: [shop]
+    asserts:
+      - failedTemplate: {errorPattern: "needs a default certificate"}
+
+  - it: names the objects after the release
+    template: gateway/deployment.yaml
+    set: {controlPlane.database.existingSecret: database}
+    asserts:
+      - equal: {path: metadata.name, value: prod-soaig-gateway}
+  - it: accepts another name
+    template: gateway/deployment.yaml
+    set: {controlPlane.database.existingSecret: database, nameOverride: api}
+    asserts:
+      - equal: {path: metadata.name, value: prod-api-gateway}
+  - it: accepts another prefix
+    template: gateway/deployment.yaml
+    set: {controlPlane.database.existingSecret: database, fullnameOverride: edge}
+    asserts:
+      - equal: {path: metadata.name, value: edge-gateway}

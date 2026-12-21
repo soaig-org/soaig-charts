@@ -1,0 +1,18 @@
+{{- $context := dict "root" $ "component" "gateway" -}}
+{{- with .Values.gateway.podMonitor -}}
+{{- if .enabled -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+  podMetricsEndpoints:
+    - {port: status, path: /metrics, interval: {{ .interval }}}
+{{- end }}
+{{- end }}

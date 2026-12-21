@@ -1,0 +1,147 @@
+{{- include "soaig.validate" . -}}
+{{- $context := dict "root" $ "component" "gateway" "values" .Values.gateway -}}
+{{- $values := .Values.gateway -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  {{- if not $values.autoscaling.enabled }}
+  replicas: {{ $values.replicas }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 25%}
+  template:
+    metadata:
+      labels:
+        {{- include "soaig.labels" $context | nindent 8 }}
+      annotations:
+        kubectl.kubernetes.io/default-container: gateway
+        {{- if $values.config }}
+        # The file is read at startup: a change replaces the pods.
+        checksum/config: {{ toYaml $values.config | sha256sum }}
+        {{- end }}
+        {{- with $values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "soaig.fullname" . }}-gateway
+      # The only token is the one of the volume below, for the control plane.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ $values.terminationGracePeriodSeconds }}
+      {{- include "soaig.podSecurity" . | nindent 6 }}
+      {{- include "soaig.scheduling" $context | trim | nindent 6 }}
+      containers:
+        - name: gateway
+          {{- include "soaig.image" (dict "root" $ "image" $values.image) | nindent 10 }}
+          {{- include "soaig.containerSecurity" . | nindent 10 }}
+          env:
+            # The CPU limit, or the number of CPUs of the node.
+            - name: SOAIG_WORKERS
+              valueFrom: {resourceFieldRef: {resource: limits.cpu}}
+            {{- if .Values.controlPlane.enabled }}
+            - name: SOAIG_CONTROL_PLANE
+              value: {{ include "soaig.controlPlaneHost" . }}:8005
+            - name: SOAIG_TOKEN_FILE
+              value: /etc/soaig/tls/token
+            {{- else }}
+            - name: SOAIG_CONFIG
+              value: /etc/soaig/config/soaig.yaml
+            {{- end }}
+            {{- if $values.tls.existingSecret }}
+            - name: SOAIG_TLS_CERTIFICATE
+              value: /etc/soaig/public-tls/tls.crt
+            - name: SOAIG_TLS_KEY
+              value: /etc/soaig/public-tls/tls.key
+            {{- end }}
+            {{- if $values.tls.additionalSecrets }}
+            - name: SOAIG_CERTIFICATES_DIR
+              value: /etc/soaig/certificates
+            {{- end }}
+            {{- with $values.redis.existingSecret }}
+            - name: SOAIG_REDIS_URL
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: {{ $values.redis.key }}}}
+            {{- end }}
+            {{- with include "soaig.settings" $values.settings }}
+            {{- trim . | nindent 12 }}
+            {{- end }}
+          ports:
+            - {name: http, containerPort: 8000}
+            {{- if $values.tls.existingSecret }}
+            - {name: https, containerPort: 8443}
+            {{- end }}
+            - {name: status, containerPort: 8100}
+          # Ready once a configuration is applied: a new pod never answers 404 to
+          # requests that the others serve.
+          readinessProbe:
+            httpGet: {path: /ready, port: status}
+            periodSeconds: 5
+          startupProbe:
+            httpGet: {path: /health, port: status}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /health, port: status}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          lifecycle:
+            # Load balancers need a moment to stop sending requests.
+            preStop: {sleep: {seconds: 5}}
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: state, mountPath: /var/lib/soaig}
+            {{- if .Values.controlPlane.enabled }}
+            - {name: trust, mountPath: /etc/soaig/tls, readOnly: true}
+            {{- else }}
+            - {name: config, mountPath: /etc/soaig/config, readOnly: true}
+            {{- end }}
+            {{- if $values.tls.existingSecret }}
+            - {name: public-tls, mountPath: /etc/soaig/public-tls, readOnly: true}
+            {{- end }}
+            {{- if $values.tls.additionalSecrets }}
+            - {name: certificates, mountPath: /etc/soaig/certificates, readOnly: true}
+            {{- end }}
+            {{- with $values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        # The last configuration survives a restart of the container.
+        - name: state
+          emptyDir: {}
+        {{- if .Values.controlPlane.enabled }}
+        - name: trust
+          projected:
+            sources:
+              - configMap: {name: {{ include "soaig.fullname" . }}-gateway-trust}
+              - serviceAccountToken: {path: token, audience: soaig-control-plane}
+        {{- else }}
+        - name: config
+          configMap: {name: {{ include "soaig.fullname" . }}-gateway}
+        {{- end }}
+        {{- with $values.tls.existingSecret }}
+        - name: public-tls
+          secret: {secretName: {{ . }}}
+        {{- end }}
+        {{- if $values.tls.additionalSecrets }}
+        - name: certificates
+          projected:
+            sources:
+              {{- range $values.tls.additionalSecrets }}
+              - secret:
+                  name: {{ . }}
+                  items:
+                    - {key: tls.crt, path: {{ . }}/tls.crt}
+                    - {key: tls.key, path: {{ . }}/tls.key}
+              {{- end }}
+        {{- end }}
+        {{- with $values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}

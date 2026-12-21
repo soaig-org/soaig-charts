@@ -1,0 +1,19 @@
+apiVersion: v2
+name: soaig
+description: Soaig, the minimalist and open source gateway for your APIs
+type: application
+version: 0.1.0
+appVersion: 0.2.0
+# The PreStop sleep action is enabled by default since 1.30.
+kubeVersion: ">=1.30.0-0"
+home: https://soaig.org
+icon: https://raw.githubusercontent.com/soaig-org/.github/main/assets/soaig-icon.svg
+sources:
+  - https://github.com/soaig-org/soaig-charts
+  - https://github.com/soaig-org/soaig-core
+keywords: [api-gateway, gateway, openresty]
+maintainers:
+  - name: Ludovic Toinel
+    url: https://github.com/ltoinel
+annotations:
+  artifacthub.io/license: Apache-2.0
