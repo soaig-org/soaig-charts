@@ -1,4 +1,7 @@
-{{- $components := list "gateway" -}}
+{{- $components := list -}}
+{{- if .Values.gateway.enabled -}}
+{{- $components = append $components "gateway" -}}
+{{- end -}}
 {{- if .Values.controlPlane.enabled -}}
 {{- $components = append $components "control-plane" -}}
 {{- end -}}

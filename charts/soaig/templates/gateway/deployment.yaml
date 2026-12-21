@@ -1,4 +1,4 @@
-{{- include "soaig.validate" . -}}
+{{- if .Values.gateway.enabled -}}
 {{- $context := dict "root" $ "component" "gateway" "values" .Values.gateway -}}
 {{- $values := .Values.gateway -}}
 apiVersion: apps/v1
@@ -29,7 +29,7 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "soaig.fullname" . }}-gateway
-      # The only token is the one of the volume below, for the control plane.
+      # The pod gets no access to Kubernetes, only a token for the control plane.
       automountServiceAccountToken: false
       enableServiceLinks: false
       terminationGracePeriodSeconds: {{ $values.terminationGracePeriodSeconds }}
@@ -48,6 +48,9 @@ spec:
               value: {{ include "soaig.controlPlaneHost" . }}:8005
             - name: SOAIG_TOKEN_FILE
               value: /etc/soaig/tls/token
+            {{- else if $values.remoteControlPlane.address }}
+            - name: SOAIG_CONTROL_PLANE
+              value: {{ $values.remoteControlPlane.address }}
             {{- else }}
             - name: SOAIG_CONFIG
               value: /etc/soaig/config/soaig.yaml
@@ -96,7 +99,7 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
             - {name: state, mountPath: /var/lib/soaig}
-            {{- if .Values.controlPlane.enabled }}
+            {{- if not $values.config }}
             - {name: trust, mountPath: /etc/soaig/tls, readOnly: true}
             {{- else }}
             - {name: config, mountPath: /etc/soaig/config, readOnly: true}
@@ -122,6 +125,9 @@ spec:
             sources:
               - configMap: {name: {{ include "soaig.fullname" . }}-gateway-trust}
               - serviceAccountToken: {path: token, audience: soaig-control-plane}
+        {{- else if $values.remoteControlPlane.address }}
+        - name: trust
+          secret: {secretName: {{ $values.remoteControlPlane.existingSecret }}, defaultMode: 0440}
         {{- else }}
         - name: config
           configMap: {name: {{ include "soaig.fullname" . }}-gateway}
@@ -145,3 +151,4 @@ spec:
         {{- with $values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+{{- end }}

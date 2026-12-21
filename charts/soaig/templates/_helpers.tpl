@@ -100,17 +100,31 @@ topologySpreadConstraints:
 {{- default (printf "%s-admin" (include "soaig.fullname" .)) .Values.controlPlane.adminToken.existingSecret -}}
 {{- end -}}
 
-{{/* Combinations that Kubernetes would accept and that cannot work. */}}
+{{/*
+Combinations that Kubernetes would accept and that cannot work. A gateway has one
+source of configuration: this control plane, another one, or a file.
+*/}}
 {{- define "soaig.validate" -}}
+{{- $remote := .Values.gateway.remoteControlPlane -}}
 {{- if .Values.controlPlane.enabled -}}
 {{- if not .Values.controlPlane.database.existingSecret -}}
 {{- fail "controlPlane.database.existingSecret is required: the name of a secret with the address of PostgreSQL. Without database, set controlPlane.enabled=false and gateway.config" -}}
 {{- end -}}
-{{- if .Values.gateway.config -}}
-{{- fail "gateway.config is only for gateways without control plane: set controlPlane.enabled=false, or use the Admin API" -}}
+{{- if or .Values.gateway.config $remote.address -}}
+{{- fail "gateway.config and gateway.remoteControlPlane replace the control plane of this chart: set controlPlane.enabled=false to use one of them" -}}
 {{- end -}}
-{{- else if not .Values.gateway.config -}}
-{{- fail "gateway.config is required when controlPlane.enabled is false" -}}
+{{- if and .Values.controlPlane.external.enabled (not .Values.controlPlane.external.hosts) -}}
+{{- fail "controlPlane.external.hosts is required: the names that gateways outside the cluster use, for the certificate of the control plane" -}}
+{{- end -}}
+{{- else if not .Values.gateway.enabled -}}
+{{- fail "nothing to install: controlPlane.enabled and gateway.enabled are both false" -}}
+{{- else if and .Values.gateway.config $remote.address -}}
+{{- fail "gateway.config and gateway.remoteControlPlane.address cannot be used together" -}}
+{{- else if not (or .Values.gateway.config $remote.address) -}}
+{{- fail "without control plane, gateway.config or gateway.remoteControlPlane.address is required" -}}
+{{- end -}}
+{{- if and $remote.address (not $remote.existingSecret) -}}
+{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways" -}}
 {{- end -}}
 {{- if and .Values.gateway.tls.additionalSecrets (not .Values.gateway.tls.existingSecret) -}}
 {{- fail "gateway.tls.additionalSecrets needs a default certificate in gateway.tls.existingSecret" -}}

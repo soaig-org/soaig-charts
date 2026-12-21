@@ -1,5 +1,5 @@
 {{- with .Values.gateway.autoscaling -}}
-{{- if .enabled -}}
+{{- if and .enabled $.Values.gateway.enabled -}}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

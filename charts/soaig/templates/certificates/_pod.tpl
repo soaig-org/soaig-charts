@@ -36,6 +36,11 @@ spec:
         - --host={{ $host }}
         - --host={{ $host }}.{{ .Release.Namespace }}.svc
         - --host={{ $host }}.{{ .Release.Namespace }}.svc.{{ .Values.clusterDomain }}
+        {{- if .Values.controlPlane.external.enabled }}
+        {{- range .Values.controlPlane.external.hosts }}
+        - --host={{ . }}
+        {{- end }}
+        {{- end }}
       resources:
         requests: {cpu: 10m, memory: 32Mi}
         limits: {memory: 64Mi}

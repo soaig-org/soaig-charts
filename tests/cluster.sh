@@ -8,6 +8,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 namespace=soaig-test
+project=soaig-test-project
 postgres_image=${POSTGRES_IMAGE:-postgres:17-alpine}
 
 say() { printf '\n== %s\n' "$*"; }
@@ -20,8 +21,9 @@ on_exit() {
         kube get pods -o wide || true
         kube get events --sort-by=.lastTimestamp | tail -n 15 || true
         kube logs --selector app.kubernetes.io/name=soaig --all-containers --prefix --tail 15 || true
+        kubectl --namespace "$project" logs --selector app.kubernetes.io/name=soaig --tail 15 || true
     fi
-    kubectl delete namespace "$namespace" --wait=false > /dev/null 2>&1 || true
+    kubectl delete namespace "$namespace" "$project" --wait=false > /dev/null 2>&1 || true
     exit "$status"
 }
 
@@ -55,7 +57,7 @@ retry() {
 
 create_database() {
     # A previous run may still be leaving.
-    kubectl wait "namespace/$namespace" --for delete --timeout 2m 2> /dev/null || true
+    kubectl wait "namespace/$namespace" "namespace/$project" --for delete --timeout 2m 2> /dev/null || true
     kubectl create namespace "$namespace"
     trap on_exit EXIT
     password=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
@@ -76,7 +78,7 @@ routes:
 EOF
 }
 
-registered() { admin data-planes | grep -q "\"$namespace.$1\""; }
+registered() { admin data-planes | grep -q "\"$1\""; }
 
 test_installation() {
     say "The gateways serve what the Admin API receives"
@@ -84,7 +86,7 @@ test_installation() {
     configure
     retry fetch healthz
     for pod in $(kube get pods --selector app.kubernetes.io/component=gateway -o 'jsonpath={.items[*].metadata.name}'); do
-        retry registered "$pod"
+        retry registered "$namespace.$pod"
     done
 }
 
@@ -150,6 +152,33 @@ test_upgrade() {
     retry fetch healthz
 }
 
+# Issues a certificate with the authority of the cluster, as the documentation says.
+issue_identity() {
+    certs=$(mktemp -d)
+    mkdir "$certs/authority"
+    for file in ca.crt ca.key signing.key signing.pub; do
+        kube get secret soaig-authority -o "go-template={{index .data \"$file\" | base64decode}}" > "$certs/authority/$file"
+    done
+    image=$(kube get deployment soaig-gateway -o 'jsonpath={.spec.template.spec.containers[0].image}')
+    docker run --rm --user "$(id -u)" --volume "$certs:/certs" --entrypoint soaigctl "$image" \
+        certs --dir /certs --data-plane "$1"
+    kubectl --namespace "$project" create secret generic soaig-identity --from-file "$certs/$1"
+    rm -r "$certs"
+}
+
+test_central_control_plane() {
+    say "Gateways of another project join the same control plane"
+    host=soaig-external.$namespace.svc
+    install "$@" --set "controlPlane.external.enabled=true,controlPlane.external.type=NodePort,controlPlane.external.hosts={$host}"
+    kubectl create namespace "$project"
+    issue_identity project-a
+    helm install soaig charts/soaig --namespace "$project" "$@" --wait --timeout 2m \
+        --set controlPlane.enabled=false,gateway.replicas=1 \
+        --set "gateway.remoteControlPlane.address=$host:8005,gateway.remoteControlPlane.existingSecret=soaig-identity" > /dev/null
+    retry registered project-a
+    [ "$(kubectl --namespace "$project" get deployment soaig-gateway -o 'jsonpath={.status.readyReplicas}')" = 1 ] || die "the project has no gateway"
+}
+
 test_standalone() {
     say "Gateways run without control plane, on a file"
     helm install alone charts/soaig --namespace "$namespace" "$@" --wait --timeout 1m \
@@ -166,5 +195,6 @@ test_intruder "$@"
 test_renewal
 test_without_control_plane
 test_upgrade "$@"
+test_central_control_plane "$@"
 test_standalone "$@"
 say "Every test passed"

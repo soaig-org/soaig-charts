@@ -14,6 +14,15 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "soaig.selectorLabels" (dict "root" $ "component" "gateway") | nindent 14 }}
+    {{- with .Values.controlPlane.external }}
+    {{- if .enabled }}
+    - ports: [{port: sync}]
+      {{- with .from }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
     - ports: [{port: admin}]
       from:
         - podSelector: {}

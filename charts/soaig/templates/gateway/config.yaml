@@ -1,4 +1,4 @@
-{{- if .Values.gateway.config -}}
+{{- if and .Values.gateway.enabled .Values.gateway.config -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

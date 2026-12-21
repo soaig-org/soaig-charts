@@ -41,12 +41,12 @@ bin/lefthook install
 | Command | What it checks |
 | --- | --- |
 | `tools/check.sh` | Values, templates, unit tests and generated files, in a few seconds |
-| `tests/cluster.sh` | The chart in the current cluster: installation, scaling, renewal, failures, upgrade |
+| `tests/cluster.sh` | The chart in the current cluster: installation, scaling, renewal, failures, upgrade, gateways of another project |
 
 | Folder | Content |
 | --- | --- |
 | `charts/soaig/` | Chart, and its unit tests in `tests/` |
-| `examples/` | Values for production and for gateways without control plane, database for a trial |
+| `examples/` | Values for production, for the control plane of a company and its projects, and for gateways alone; database for a trial |
 | `tests/` | Tests on a real cluster |
 | `tools/` | Checks run by the Git hooks and by CI |
 

@@ -1,0 +1,10 @@
+# The gateways of a project, configured by the control plane of the company, that
+# examples/central.yaml installs. The README of the chart says how to create the
+# secret.
+controlPlane:
+  enabled: false
+
+gateway:
+  remoteControlPlane:
+    address: soaig.example.com:8005
+    existingSecret: soaig-identity

@@ -1,3 +1,4 @@
+{{- if .Values.gateway.enabled -}}
 {{- $context := dict "root" $ "component" "gateway" -}}
 {{- $values := .Values.gateway.service -}}
 apiVersion: v1
@@ -21,3 +22,4 @@ spec:
     {{- if .Values.gateway.tls.existingSecret }}
     - {name: https, port: {{ $values.httpsPort }}, targetPort: https}
     {{- end }}
+{{- end }}

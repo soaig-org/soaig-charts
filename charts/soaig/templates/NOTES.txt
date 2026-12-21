@@ -1,9 +1,11 @@
 {{- $name := include "soaig.fullname" . -}}
 Soaig is starting. Follow it with:
 
-  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $name }}-gateway
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ $name }}-{{ ternary "gateway" "control-plane" .Values.gateway.enabled }}
+{{- if .Values.gateway.enabled }}
 
 The gateway answers in the cluster on http://{{ $name }}-gateway.{{ .Release.Namespace }}:{{ .Values.gateway.service.httpPort }}
+{{- end }}
 {{- if .Values.controlPlane.enabled }}
 
 To configure it, open the Admin API on your machine:
@@ -12,6 +14,12 @@ To configure it, open the Admin API on your machine:
   export SOAIG_ADMIN_TOKEN=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "soaig.adminSecret" . }} -o jsonpath='{.data.{{ .Values.controlPlane.adminToken.key }}}' | base64 -d)
   kubectl -n {{ .Release.Namespace }} port-forward service/{{ $name }}-admin 8001 &
   soaigctl apply soaig.yaml
+{{- if .Values.controlPlane.external.enabled }}
+
+Gateways of other clusters join it on port 8005 of the service {{ $name }}-external. Each project needs a certificate:
+
+  https://github.com/soaig-org/soaig-charts/tree/main/charts/soaig#control-plane-of-the-company
+{{- end }}
 {{- end }}
 
 Documentation: https://soaig.org

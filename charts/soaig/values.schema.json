@@ -52,8 +52,44 @@
           "additionalProperties": false
         },
         "enabled": {
-          "description": "Without it, gateways run alone on the file of `gateway.config`",
+          "description": "Without it, gateways join another one (`gateway.remoteControlPlane`), or run alone on a file (`gateway.config`)",
           "type": "boolean"
+        },
+        "external": {
+          "type": "object",
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "enabled": {
+              "description": "Opens the synchronization port to gateways outside the cluster. They need a certificate",
+              "type": "boolean"
+            },
+            "from": {
+              "description": "Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the certificate is always checked",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "hosts": {
+              "description": "Names that these gateways use to reach the control plane, such as `soaig.example.com`",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "NodePort",
+                "LoadBalancer"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
         "extraVolumeMounts": {
           "type": "array",
@@ -180,6 +216,10 @@
           "type": "object",
           "additionalProperties": true
         },
+        "enabled": {
+          "description": "Without it, the chart only installs a control plane for the gateways of other clusters",
+          "type": "boolean"
+        },
         "extraVolumeMounts": {
           "type": "array",
           "items": {
@@ -252,6 +292,20 @@
               "type": "string"
             },
             "key": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "remoteControlPlane": {
+          "type": "object",
+          "properties": {
+            "address": {
+              "description": "Address of a control plane outside this installation, such as `soaig.example.com:8005`",
+              "type": "string"
+            },
+            "existingSecret": {
+              "description": "Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`",
               "type": "string"
             }
           },

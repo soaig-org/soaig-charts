@@ -21,7 +21,8 @@ tools/generate.sh
 say "Unit tests"
 helm-unittest "$chart"
 
-for values in examples/production.yaml examples/standalone.yaml; do
+for values in production standalone central project; do
+    values=examples/$values.yaml
     say "$values"
     helm lint --strict --quiet "$chart" --values "$values"
     for version in $kubernetes_versions; do
