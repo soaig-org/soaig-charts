@@ -1,0 +1,45 @@
+{{- if .Values.controlPlane.enabled -}}
+{{- $context := dict "root" $ "component" "control-plane" -}}
+# Headless: the DNS gives every instance, and each gateway chooses one. An
+# address shared by all would not spread connections that stay open.
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "soaig.selectorLabels" $context | nindent 4 }}
+  ports:
+    - {name: sync, port: 8005, targetPort: sync}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "soaig.metadata" (dict "root" $ "component" "admin") | nindent 2 }}
+spec:
+  selector:
+    {{- include "soaig.selectorLabels" $context | nindent 4 }}
+  ports:
+    - {name: admin, port: 8001, targetPort: admin}
+{{- with .Values.controlPlane.external }}
+{{- if .enabled }}
+---
+# For the gateways of other clusters, identified by their certificate.
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "soaig.metadata" (dict "root" $ "component" "external") | nindent 2 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .type }}
+  selector:
+    {{- include "soaig.selectorLabels" $context | nindent 4 }}
+  ports:
+    - {name: sync, port: 8005, targetPort: sync}
+{{- end }}
+{{- end }}
+{{- end }}

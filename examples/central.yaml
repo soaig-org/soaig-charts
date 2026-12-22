@@ -1,0 +1,11 @@
+# The control plane of a company, for the gateways of every project. The gateways
+# of a project use examples/project.yaml in their own cluster.
+controlPlane:
+  database:
+    existingSecret: soaig-db-app
+  external:
+    enabled: true
+    hosts: [soaig.example.com]
+
+gateway:
+  enabled: false

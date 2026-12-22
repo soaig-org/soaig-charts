@@ -1,0 +1,164 @@
+# soaig
+
+Soaig, the minimalist and open source gateway for your APIs. This chart installs the control plane and its gateways, or one of the two:
+
+| Deployment | When | Section |
+| --- | --- | --- |
+| Control plane in the cluster of the project | A project manages its own gateways | [Install](#install) |
+| Control plane of the company | One place configures the gateways of several projects, in other clusters | [Control plane of the company](#control-plane-of-the-company) |
+| Gateways alone | The configuration is a file, without database | [Without control plane](#without-control-plane) |
+
+## Install
+
+The control plane needs a PostgreSQL database, and reads its address in a secret:
+
+```bash
+kubectl create namespace soaig
+kubectl --namespace soaig create secret generic soaig-database \
+  --from-literal=uri='postgres://user:password@host:5432/soaig'
+
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
+  --set controlPlane.database.existingSecret=soaig-database
+```
+
+The secret that CloudNativePG writes, `<cluster>-app`, works as it is. For a trial without database at hand, see [`examples/postgresql.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/postgresql.yaml).
+
+The notes that Helm prints explain how to reach the Admin API and the portal. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
+
+## Control plane of the company
+
+The control plane runs in one cluster, and opens its synchronization port, 8005, to the others. In that cluster, install it with [`examples/central.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/central.yaml), where `controlPlane.external.hosts` has the name that gateways use:
+
+```bash
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
+  --values examples/central.yaml
+```
+
+Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level.
+
+Kubernetes cannot vouch for the pods of another cluster: each project needs a certificate. Issue it with the authority of the control plane, on a safe machine:
+
+```bash
+umask 077
+mkdir -p certs/authority
+for file in ca.crt ca.key signing.key signing.pub; do
+  kubectl --namespace soaig get secret soaig-authority \
+    -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
+done
+docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
+  ltoinel/soaig-gateway:0.2.0 certs --dir /certs --data-plane project-a
+rm -r certs/authority
+```
+
+In the cluster of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+
+```bash
+kubectl create namespace project-a
+kubectl --namespace project-a create secret generic soaig-identity --from-file certs/project-a
+rm -r certs
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
+  --values examples/project.yaml
+```
+
+Know that:
+
+- Every gateway receives the whole configuration of the control plane, whatever its project.
+- The pods of a project share its certificate, so `soaigctl data-planes` shows them as one gateway, `project-a`.
+- The certificate of a project lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
+
+## Without control plane
+
+Gateways can also run alone, without database, on a configuration written in the values: see [`examples/standalone.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/standalone.yaml).
+
+## How it works
+
+- **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
+- **Identity**: in the cluster of the control plane, a gateway presents the token that Kubernetes gives to its pod. The control plane has it checked by Kubernetes, and only accepts the service account of this installation. There is nothing to register, even when the autoscaler adds pods.
+- **Readiness**: a pod receives traffic once it has applied its configuration.
+- **Certificates**: a job creates the authority at installation, and a scheduled one renews the certificate of the control plane every month.
+- **Failure**: when the control plane or the database is down, gateways keep serving, and their containers can restart. A new pod waits for the control plane.
+
+## Know before you use it
+
+- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it.
+- With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
+- The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
+- The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
+
+## Requirements
+
+Kubernetes: `>=1.30.0-0`
+
+Kubernetes >=1.30.0-0. The tests run on 1.37.
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| certificates.renewalSchedule | string | `"17 3 1 * *"` | When the certificate of the control plane, valid for a year, is renewed |
+| clusterDomain | string | `"cluster.local"` | DNS domain of the cluster |
+| controlPlane.adminToken.existingSecret | string | `""` | Secret that holds the administrator token, 32 characters or more. Generated by default. Set it with Argo CD, which would generate a new one each time |
+| controlPlane.adminToken.key | string | `"token"` |  |
+| controlPlane.affinity | object | `{}` |  |
+| controlPlane.database.existingSecret | string | `""` | Required. Secret that holds the address of PostgreSQL, such as `postgres://user:password@host:5432/soaig` |
+| controlPlane.database.key | string | `"uri"` | Key of the address in the secret. `uri` is the one of CloudNativePG |
+| controlPlane.enabled | bool | `true` | Without it, gateways join another one (`gateway.remoteControlPlane`), or run alone on a file (`gateway.config`) |
+| controlPlane.external.annotations | object | `{}` |  |
+| controlPlane.external.enabled | bool | `false` | Opens the synchronization port to gateways outside the cluster. They need a certificate |
+| controlPlane.external.from | list | `[]` | Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the certificate is always checked |
+| controlPlane.external.hosts | list | `[]` | Names that these gateways use to reach the control plane, such as `soaig.example.com` |
+| controlPlane.external.type | string | `"LoadBalancer"` |  |
+| controlPlane.extraVolumeMounts | list | `[]` |  |
+| controlPlane.extraVolumes | list | `[]` | More volumes, for the schemas of your plugins for example |
+| controlPlane.image.pullPolicy | string | `"IfNotPresent"` |  |
+| controlPlane.image.repository | string | `"ltoinel/soaig-control-plane"` |  |
+| controlPlane.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
+| controlPlane.networkPolicy.adminFrom | list | `[]` | Who else can reach the Admin API, as the `from` of a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) |
+| controlPlane.networkPolicy.enabled | bool | `true` | Only gateways reach the synchronization port, and only the pods of the namespace the Admin API |
+| controlPlane.nodeSelector | object | `{}` |  |
+| controlPlane.podAnnotations | object | `{}` |  |
+| controlPlane.priorityClassName | string | `""` |  |
+| controlPlane.replicas | int | `2` |  |
+| controlPlane.resources.limits.memory | string | `"256Mi"` |  |
+| controlPlane.resources.requests.cpu | string | `"50m"` |  |
+| controlPlane.resources.requests.memory | string | `"64Mi"` |  |
+| controlPlane.settings | object | `{}` | Other [settings](https://github.com/soaig-org/soaig-core#settings), by name |
+| controlPlane.tolerations | list | `[]` |  |
+| fullnameOverride | string | `""` | Replaces the whole prefix of the name of the objects |
+| gateway.affinity | object | `{}` |  |
+| gateway.autoscaling.enabled | bool | `false` |  |
+| gateway.autoscaling.maxReplicas | int | `10` |  |
+| gateway.autoscaling.minReplicas | int | `2` |  |
+| gateway.autoscaling.targetCPUUtilization | int | `70` | Percentage of the CPU request |
+| gateway.config | object | `{}` | Declarative configuration, only without control plane |
+| gateway.enabled | bool | `true` | Without it, the chart only installs a control plane for the gateways of other clusters |
+| gateway.extraVolumeMounts | list | `[]` |  |
+| gateway.extraVolumes | list | `[]` | More volumes, for the code of your plugins for example |
+| gateway.image.pullPolicy | string | `"IfNotPresent"` |  |
+| gateway.image.repository | string | `"ltoinel/soaig-gateway"` |  |
+| gateway.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
+| gateway.nodeSelector | object | `{}` |  |
+| gateway.podAnnotations | object | `{}` |  |
+| gateway.podMonitor.enabled | bool | `false` | Needs the Prometheus operator |
+| gateway.podMonitor.interval | string | `"30s"` |  |
+| gateway.podMonitor.labels | object | `{}` |  |
+| gateway.priorityClassName | string | `""` |  |
+| gateway.redis.existingSecret | string | `""` | Secret that holds the address of Redis or Valkey, for quotas shared by all gateways |
+| gateway.redis.key | string | `"url"` |  |
+| gateway.remoteControlPlane.address | string | `""` | Address of a control plane outside this installation, such as `soaig.example.com:8005` |
+| gateway.remoteControlPlane.existingSecret | string | `""` | Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
+| gateway.replicas | int | `2` | Ignored when `autoscaling` is enabled |
+| gateway.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"256Mi"}}` | A CPU limit also sets the number of nginx workers |
+| gateway.service.annotations | object | `{}` |  |
+| gateway.service.externalTrafficPolicy | string | `""` | `Local` keeps the address of clients, with `LoadBalancer` or `NodePort` |
+| gateway.service.httpPort | int | `80` |  |
+| gateway.service.httpsPort | int | `443` | Open when `tls.existingSecret` is set |
+| gateway.service.type | string | `"ClusterIP"` | `LoadBalancer` opens the gateway to the outside of the cluster |
+| gateway.settings | object | `{}` | Other [settings](https://github.com/soaig-org/soaig-core#settings), by name, such as `SOAIG_ACCESS_LOG: "off"` |
+| gateway.temporaryStorage | string | `"2Gi"` | Disk of each pod for the large bodies of requests in progress. Kubernetes replaces a pod that uses more: allow several times `SOAIG_BODY_SIZE_CEILING` |
+| gateway.terminationGracePeriodSeconds | int | `60` | Time given to open requests when a pod stops, in seconds |
+| gateway.tls.additionalSecrets | list | `[]` | TLS secrets of other certificates. The gateway chooses by host name |
+| gateway.tls.existingSecret | string | `""` | TLS secret of the default public certificate |
+| gateway.tolerations | list | `[]` |  |
+| imagePullSecrets | list | `[]` | Secrets to pull the images from a private registry |
+| nameOverride | string | `""` | Replaces the name of the chart in the name of the objects |

@@ -1,0 +1,15 @@
+# Gateways without control plane nor database: the configuration is here, and a
+# change replaces the pods.
+controlPlane:
+  enabled: false
+gateway:
+  config:
+    format: soaig/v1
+    services:
+      - name: orders
+        host: orders.shop.svc.cluster.local
+        port: 8080
+    routes:
+      - name: orders
+        service: orders
+        paths: [/orders]

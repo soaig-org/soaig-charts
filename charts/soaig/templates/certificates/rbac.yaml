@@ -1,0 +1,43 @@
+{{- if .Values.controlPlane.enabled -}}
+{{- $context := dict "root" $ "component" "certificates" -}}
+{{- $name := include "soaig.fullname" . -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+rules:
+  # Kubernetes cannot limit a creation to some names.
+  - apiGroups: [""]
+    resources: [secrets, configmaps]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $name }}-authority]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ $name }}-control-plane-tls]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ $name }}-gateway-trust]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}-certificates
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}-certificates
+    namespace: {{ .Release.Namespace }}
+{{- end }}

@@ -1,0 +1,12 @@
+{{- if and .Values.controlPlane.enabled (not .Values.controlPlane.adminToken.existingSecret) -}}
+{{- $name := include "soaig.adminSecret" . -}}
+{{- $key := .Values.controlPlane.adminToken.key -}}
+{{- $existing := dig "data" $key "" (lookup "v1" "Secret" .Release.Namespace $name) -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  {{- include "soaig.metadata" (dict "root" $ "component" "admin") | nindent 2 }}
+data:
+  # Generated once, then read again from the cluster.
+  {{ $key }}: {{ default (randAlphaNum 48 | b64enc) $existing }}
+{{- end }}

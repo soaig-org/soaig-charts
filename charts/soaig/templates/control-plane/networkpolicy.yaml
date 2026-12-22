@@ -1,0 +1,32 @@
+{{- if and .Values.controlPlane.enabled .Values.controlPlane.networkPolicy.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "soaig.metadata" (dict "root" $ "component" "control-plane") | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" (dict "root" $ "component" "control-plane") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: sync}]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "soaig.selectorLabels" (dict "root" $ "component" "gateway") | nindent 14 }}
+    {{- with .Values.controlPlane.external }}
+    {{- if .enabled }}
+    - ports: [{port: sync}]
+      {{- with .from }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+    - ports: [{port: admin}]
+      from:
+        - podSelector: {}
+        {{- with .Values.controlPlane.networkPolicy.adminFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}

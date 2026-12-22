@@ -1,0 +1,35 @@
+{{- if .Values.controlPlane.enabled -}}
+{{- $context := dict "root" $ "component" "control-plane" -}}
+{{- $clusterName := printf "%s-%s-token-review" .Release.Namespace (include "soaig.fullname" .) -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+---
+# The only right of the control plane: ask whose token a gateway presents.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "soaig.labels" $context | nindent 4 }}
+rules:
+  - apiGroups: [authentication.k8s.io]
+    resources: [tokenreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $clusterName }}
+  labels:
+    {{- include "soaig.labels" $context | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $clusterName }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "soaig.fullname" . }}-control-plane
+    namespace: {{ .Release.Namespace }}
+{{- end }}

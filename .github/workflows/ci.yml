@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  # Kubernetes and soaig-core change without this repository.
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  chart:
+    name: Chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Commit messages
+        if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for commit in $(git rev-list --no-merges "origin/$BASE_REF..$HEAD_SHA"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            tools/check-commit-message.sh "$RUNNER_TEMP/message"
+          done
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: tools/install.sh
+      - run: tools/install.sh
+      - name: Secrets, in the whole history
+        run: bin/gitleaks git --redact --no-banner --verbose
+      - name: Shell scripts
+        run: shellcheck tools/*.sh tests/*.sh
+      - name: Values, templates and unit tests
+        run: tools/check.sh
+
+  cluster:
+    name: Cluster
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache-dependency-path: tools/install.sh
+      - run: tools/install.sh
+      # The chart is tested with the next version of soaig-core, under the tag
+      # that it will have.
+      - name: Images of soaig-core
+        run: |
+          version=$(sed -n 's/^appVersion: //p' charts/soaig/Chart.yaml)
+          for name in gateway control-plane; do
+            docker build --file "docker/$name.Dockerfile" --build-arg "VERSION=$version" \
+              --tag "ltoinel/soaig-$name:$version" https://github.com/soaig-org/soaig-core.git#main
+          done
+      - name: Install, scale, renew, break and upgrade
+        run: |
+          bin/kind create cluster --wait 2m
+          version=$(sed -n 's/^appVersion: //p' charts/soaig/Chart.yaml)
+          bin/kind load docker-image "ltoinel/soaig-gateway:$version" "ltoinel/soaig-control-plane:$version"
+          PATH="$PWD/bin:$PATH" tests/cluster.sh
+
+  workflows:
+    name: Security of the workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false

@@ -1,0 +1,68 @@
+# Publishes the chart when a tag such as v0.1.0 is pushed, or created with a
+# release on GitHub. The "release" environment holds DOCKERHUB_TOKEN.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+
+  publish:
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write # creates the GitHub release
+      id-token: write # keyless signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - run: tools/install.sh
+      - name: The tag is the version of the chart, and its images exist
+        run: |
+          field() { sed -n "s/^$1: //p" charts/soaig/Chart.yaml; }
+          test "v$(field version)" = "$GITHUB_REF_NAME"
+          for name in gateway control-plane; do
+            docker manifest inspect "ltoinel/soaig-$name:$(field appVersion)" > /dev/null
+          done
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ltoinel
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publish
+        id: publish
+        run: |
+          bin/helm package charts/soaig
+          bin/helm push "soaig-${GITHUB_REF_NAME#v}.tgz" oci://registry-1.docker.io/ltoinel 2>&1 | tee push.log
+          digest=$(sed -n 's/^Digest: *//p' push.log)
+          test -n "$digest"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign
+        run: cosign sign --yes "ltoinel/soaig@${DIGEST}"
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+      - name: Release
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release upload "$GITHUB_REF_NAME" soaig-*.tgz --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
