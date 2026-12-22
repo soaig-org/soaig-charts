@@ -188,7 +188,8 @@ send() {
     wait "$forward" || true
 }
 
-in_project() { kubectl --namespace "$project" exec "deployment/$1-gateway" --container gateway -- wget -qO - -T 5 "http://localhost:8000/$2"; }
+# Not localhost, which can be an IPv6 address: the gateway listens on IPv4.
+in_project() { kubectl --namespace "$project" exec "deployment/$1-gateway" --container gateway -- wget -qO - -T 5 "http://127.0.0.1:8000/$2"; }
 
 # The gateways of a project serve its workspace, and know nothing of the others.
 serves_only_its_workspace() {
