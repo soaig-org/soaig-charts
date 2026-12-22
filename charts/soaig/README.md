@@ -46,7 +46,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.2.0 certs --dir /certs --data-plane project-a
+  ltoinel/soaig-gateway:0.3.0 certs --dir /certs --data-plane project-a
 rm -r certs/authority
 ```
 
