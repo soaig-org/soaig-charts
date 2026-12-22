@@ -109,7 +109,7 @@ test_intruder() {
             -e 's/"replicas": [0-9]*/"replicas": 1/' \
             -e 's|"app.kubernetes.io/instance": "soaig"|"app.kubernetes.io/instance": "intruder"|' \
         | kube create -f - > /dev/null
-    refused() { kube logs --selector app.kubernetes.io/component=control-plane --tail -1 | grep -q 'soaig-test:intruder.*may not be a data plane'; }
+    refused() { kube logs --selector app.kubernetes.io/component=control-plane --tail -1 | grep -q '"data plane refused".*intruder'; }
     # The network policy only lets gateways through, by their labels.
     install "$@" --set controlPlane.networkPolicy.enabled=false
     retry refused
