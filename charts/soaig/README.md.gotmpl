@@ -23,7 +23,7 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
 
 The secret that CloudNativePG writes, `<cluster>-app`, works as it is. For a trial without database at hand, see [`examples/postgresql.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/postgresql.yaml).
 
-The notes that Helm prints explain how to reach the Admin API. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
+The notes that Helm prints explain how to reach the Admin API and the portal. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
 
 ## Control plane of the company
 
@@ -82,7 +82,7 @@ Gateways can also run alone, without database, on a configuration written in the
 
 - `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it.
 - With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
-- The Admin API speaks plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
+- The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
 - The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
 
 {{ template "chart.requirementsSection" . }}
