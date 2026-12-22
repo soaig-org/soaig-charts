@@ -109,7 +109,7 @@ test_intruder() {
             -e 's/"replicas": [0-9]*/"replicas": 1/' \
             -e 's|"app.kubernetes.io/instance": "soaig"|"app.kubernetes.io/instance": "intruder"|' \
         | kube create -f - > /dev/null
-    refused() { kube logs --selector app.kubernetes.io/component=control-plane --tail -1 | grep -q 'soaig-test:intruder.*may not be a data plane'; }
+    refused() { kube logs --selector app.kubernetes.io/component=control-plane --tail -1 | grep -q '"data plane refused".*intruder'; }
     # The network policy only lets gateways through, by their labels.
     install "$@" --set controlPlane.networkPolicy.enabled=false
     retry refused
@@ -125,9 +125,12 @@ test_renewal() {
     kube wait job/renewal --for condition=complete --timeout 1m
     [ "$(field secret/soaig-control-plane-tls '{.data.tls\.crt}')" != "$before" ] || die "nothing was renewed"
     [ "$(field configmap/soaig-gateway-trust '{.data}')" = "$trust" ] || die "the authority was replaced"
+    # The route leads to the control plane: no request may be lost while it restarts.
+    in_gateway sh -c 'seq 200 | while read -r _; do wget -qO /dev/null -T 2 http://soaig-gateway/healthz || exit 1; sleep 0.1; done' &
+    traffic=$!
     kube rollout restart deployment/soaig-control-plane
     kube rollout status deployment/soaig-control-plane --timeout 1m
-    fetch healthz > /dev/null
+    wait "$traffic" || die "the restart of the control plane lost a request"
 }
 
 test_without_control_plane() {

@@ -70,3 +70,8 @@ tests:
     set: {controlPlane.networkPolicy.enabled: false}
     asserts:
       - hasDocuments: {count: 0}
+
+  - it: leaves the services before it stops
+    template: control-plane/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds", value: 5}

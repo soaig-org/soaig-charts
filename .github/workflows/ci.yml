@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
-  # Kubernetes and soaig-core change without this repository.
+  # soaig-core changes without this repository: the next version is tested here.
   schedule:
     - cron: "17 5 * * 1"
 
@@ -64,21 +64,19 @@ jobs:
           go-version: stable
           cache-dependency-path: tools/install.sh
       - run: tools/install.sh
-      # The chart is tested with the next version of soaig-core, under the tag
-      # that it will have.
-      - name: Images of soaig-core
+      - run: bin/kind create cluster --wait 2m
+      # Otherwise, the cluster pulls the images that the users of the chart get.
+      - name: Images of the next version of soaig-core
+        if: github.event_name == 'schedule'
         run: |
           version=$(sed -n 's/^appVersion: //p' charts/soaig/Chart.yaml)
           for name in gateway control-plane; do
             docker build --file "docker/$name.Dockerfile" --build-arg "VERSION=$version" \
               --tag "ltoinel/soaig-$name:$version" https://github.com/soaig-org/soaig-core.git#main
+            bin/kind load docker-image "ltoinel/soaig-$name:$version"
           done
       - name: Install, scale, renew, break and upgrade
-        run: |
-          bin/kind create cluster --wait 2m
-          version=$(sed -n 's/^appVersion: //p' charts/soaig/Chart.yaml)
-          bin/kind load docker-image "ltoinel/soaig-gateway:$version" "ltoinel/soaig-control-plane:$version"
-          PATH="$PWD/bin:$PATH" tests/cluster.sh
+        run: PATH="$PWD/bin:$PATH" tests/cluster.sh
 
   workflows:
     name: Security of the workflows
