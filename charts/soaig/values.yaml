@@ -68,6 +68,8 @@ gateway:
     address: ""
     # -- Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`
     existingSecret: ""
+  # -- Disk of each pod for the large bodies of requests in progress. Kubernetes replaces a pod that uses more: allow several times `SOAIG_BODY_SIZE_CEILING`
+  temporaryStorage: 2Gi
   # -- Declarative configuration, only without control plane
   config: {} # @schema additionalProperties:true
   service:

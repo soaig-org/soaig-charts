@@ -155,6 +155,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.service.httpsPort | int | `443` | Open when `tls.existingSecret` is set |
 | gateway.service.type | string | `"ClusterIP"` | `LoadBalancer` opens the gateway to the outside of the cluster |
 | gateway.settings | object | `{}` | Other [settings](https://github.com/soaig-org/soaig-core#settings), by name, such as `SOAIG_ACCESS_LOG: "off"` |
+| gateway.temporaryStorage | string | `"2Gi"` | Disk of each pod for the large bodies of requests in progress. Kubernetes replaces a pod that uses more: allow several times `SOAIG_BODY_SIZE_CEILING` |
 | gateway.terminationGracePeriodSeconds | int | `60` | Time given to open requests when a pod stops, in seconds |
 | gateway.tls.additionalSecrets | list | `[]` | TLS secrets of other certificates. The gateway chooses by host name |
 | gateway.tls.existingSecret | string | `""` | TLS secret of the default public certificate |

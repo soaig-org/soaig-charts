@@ -114,8 +114,10 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
+        # Large bodies are stored here: without limit, clients could fill the disk
+        # of the node.
         - name: tmp
-          emptyDir: {}
+          emptyDir: {sizeLimit: {{ $values.temporaryStorage }}}
         # The last configuration survives a restart of the container.
         - name: state
           emptyDir: {}

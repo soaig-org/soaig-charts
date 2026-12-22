@@ -26,6 +26,14 @@ tests:
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /ready}
       - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /health}
 
+  - it: protects the disk of the node from large bodies
+    template: gateway/deployment.yaml
+    set: {gateway.temporaryStorage: 512Mi}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: tmp, emptyDir: {sizeLimit: 512Mi}}
+
   - it: runs without privilege
     template: gateway/deployment.yaml
     asserts:

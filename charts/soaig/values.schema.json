@@ -361,6 +361,10 @@
           "type": "object",
           "additionalProperties": true
         },
+        "temporaryStorage": {
+          "description": "Disk of each pod for the large bodies of requests in progress. Kubernetes replaces a pod that uses more: allow several times `SOAIG_BODY_SIZE_CEILING`",
+          "type": "string"
+        },
         "terminationGracePeriodSeconds": {
           "description": "Time given to open requests when a pod stops, in seconds",
           "type": "integer"
