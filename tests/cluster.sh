@@ -125,9 +125,12 @@ test_renewal() {
     kube wait job/renewal --for condition=complete --timeout 1m
     [ "$(field secret/soaig-control-plane-tls '{.data.tls\.crt}')" != "$before" ] || die "nothing was renewed"
     [ "$(field configmap/soaig-gateway-trust '{.data}')" = "$trust" ] || die "the authority was replaced"
+    # The route leads to the control plane: no request may be lost while it restarts.
+    in_gateway sh -c 'for _ in $(seq 200); do wget -qO /dev/null -T 2 http://soaig-gateway/healthz || exit 1; sleep 0.1; done' &
+    traffic=$!
     kube rollout restart deployment/soaig-control-plane
     kube rollout status deployment/soaig-control-plane --timeout 1m
-    fetch healthz > /dev/null
+    wait "$traffic" || die "the restart of the control plane lost a request"
 }
 
 test_without_control_plane() {
