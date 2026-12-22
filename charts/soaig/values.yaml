@@ -44,6 +44,8 @@ controlPlane:
     enabled: true
     # -- Who else can reach the Admin API, as the `from` of a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
     adminFrom: [] # @schema item:object; itemAdditionalProperties:true
+    # -- Gateways of other namespaces that can reach the synchronization port, as the `from` of a NetworkPolicy
+    gatewaysFrom: [] # @schema item:object; itemAdditionalProperties:true
   resources: # @schema skipProperties:true; additionalProperties:true
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
@@ -66,11 +68,15 @@ gateway:
     # -- The version of the chart by default (`appVersion`)
     tag: ""
     pullPolicy: IfNotPresent # @schema enum:[Always, IfNotPresent, Never]
+  # -- Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it
+  cluster: ""
   remoteControlPlane:
     # -- Address of a control plane outside this installation, such as `soaig.example.com:8005`
     address: ""
-    # -- Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`
+    # -- Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`
     existingSecret: ""
+    # -- In the same Kubernetes as the control plane, instead of a certificate: a copy of its ConfigMap `<release>-gateway-trust`
+    existingConfigMap: ""
   # -- Disk of each pod for the large bodies of requests in progress. Kubernetes replaces a pod that uses more: allow several times `SOAIG_BODY_SIZE_CEILING`
   temporaryStorage: 2Gi
   # -- Declarative configuration, only without control plane

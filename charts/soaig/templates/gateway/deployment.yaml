@@ -1,6 +1,9 @@
 {{- if .Values.gateway.enabled -}}
 {{- $context := dict "root" $ "component" "gateway" "values" .Values.gateway -}}
 {{- $values := .Values.gateway -}}
+{{- $remote := $values.remoteControlPlane -}}
+{{- /* What a pod without certificate needs to trust the control plane. */ -}}
+{{- $trust := ternary (printf "%s-gateway-trust" (include "soaig.fullname" .)) $remote.existingConfigMap .Values.controlPlane.enabled -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -43,17 +46,20 @@ spec:
             # The CPU limit, or the number of CPUs of the node.
             - name: SOAIG_WORKERS
               valueFrom: {resourceFieldRef: {resource: limits.cpu}}
-            {{- if .Values.controlPlane.enabled }}
-            - name: SOAIG_CONTROL_PLANE
-              value: {{ include "soaig.controlPlaneHost" . }}:8005
-            - name: SOAIG_TOKEN_FILE
-              value: /etc/soaig/tls/token
-            {{- else if $values.remoteControlPlane.address }}
-            - name: SOAIG_CONTROL_PLANE
-              value: {{ $values.remoteControlPlane.address }}
-            {{- else }}
+            {{- if $values.config }}
             - name: SOAIG_CONFIG
               value: /etc/soaig/config/soaig.yaml
+            {{- else }}
+            - name: SOAIG_CONTROL_PLANE
+              value: {{ default (printf "%s:8005" (include "soaig.controlPlaneHost" .)) $values.remoteControlPlane.address }}
+            {{- end }}
+            {{- if $trust }}
+            - name: SOAIG_TOKEN_FILE
+              value: /etc/soaig/tls/token
+            {{- end }}
+            {{- with $values.cluster }}
+            - name: SOAIG_CLUSTER
+              value: {{ . | quote }}
             {{- end }}
             {{- if $values.tls.existingSecret }}
             - name: SOAIG_TLS_CERTIFICATE
@@ -121,15 +127,15 @@ spec:
         # The last configuration survives a restart of the container.
         - name: state
           emptyDir: {}
-        {{- if .Values.controlPlane.enabled }}
+        {{- if $trust }}
         - name: trust
           projected:
             sources:
-              - configMap: {name: {{ include "soaig.fullname" . }}-gateway-trust}
+              - configMap: {name: {{ $trust }}}
               - serviceAccountToken: {path: token, audience: soaig-control-plane}
-        {{- else if $values.remoteControlPlane.address }}
+        {{- else if $remote.address }}
         - name: trust
-          secret: {secretName: {{ $values.remoteControlPlane.existingSecret }}, defaultMode: 0440}
+          secret: {secretName: {{ $remote.existingSecret }}, defaultMode: 0440}
         {{- else }}
         - name: config
           configMap: {name: {{ include "soaig.fullname" . }}-gateway}

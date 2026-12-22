@@ -5,6 +5,7 @@ controlPlane:
   enabled: false
 
 gateway:
+  cluster: project-a
   remoteControlPlane:
     address: soaig.example.com:8005
     existingSecret: soaig-identity

@@ -133,8 +133,17 @@ source of configuration: this control plane, another one, or a file.
 {{- else if not (or .Values.gateway.config $remote.address) -}}
 {{- fail "without control plane, gateway.config or gateway.remoteControlPlane.address is required" -}}
 {{- end -}}
-{{- if and $remote.address (not $remote.existingSecret) -}}
-{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways" -}}
+{{- if and $remote.address (not (or $remote.existingSecret $remote.existingConfigMap)) -}}
+{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways. In the same Kubernetes as the control plane, existingConfigMap replaces it" -}}
+{{- end -}}
+{{- if and $remote.existingSecret $remote.existingConfigMap -}}
+{{- fail "gateway.remoteControlPlane.existingSecret and existingConfigMap cannot be used together" -}}
+{{- end -}}
+{{- if and $remote.existingConfigMap (not .Values.gateway.cluster) -}}
+{{- fail "gateway.remoteControlPlane.existingConfigMap needs gateway.cluster: the cluster that accepts the service account of the gateways" -}}
+{{- end -}}
+{{- if and .Values.gateway.config .Values.gateway.cluster -}}
+{{- fail "gateway.cluster needs a control plane, and gateway.config replaces it" -}}
 {{- end -}}
 {{- if and .Values.gateway.tls.additionalSecrets (not .Values.gateway.tls.existingSecret) -}}
 {{- fail "gateway.tls.additionalSecrets needs a default certificate in gateway.tls.existingSecret" -}}

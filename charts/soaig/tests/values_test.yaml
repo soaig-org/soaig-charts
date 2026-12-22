@@ -39,6 +39,29 @@ tests:
       gateway.remoteControlPlane.address: soaig.example.com:8005
     asserts:
       - failedTemplate: {errorPattern: "gateway.remoteControlPlane.existingSecret is required"}
+  - it: refuses a certificate and a service account together
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.cluster: project
+      gateway.remoteControlPlane: {address: "soaig:8005", existingSecret: identity, existingConfigMap: trust}
+    asserts:
+      - failedTemplate: {errorPattern: "existingSecret and existingConfigMap cannot be used together"}
+  - it: refuses a service account that no cluster accepts
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.remoteControlPlane: {address: "soaig:8005", existingConfigMap: trust}
+    asserts:
+      - failedTemplate: {errorPattern: "existingConfigMap needs gateway.cluster"}
+  - it: refuses a cluster without control plane
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.cluster: project
+      gateway.config: {format: soaig/v1}
+    asserts:
+      - failedTemplate: {errorPattern: "gateway.cluster needs a control plane"}
   - it: refuses a secret in the values
     template: validate.yaml
     set:
