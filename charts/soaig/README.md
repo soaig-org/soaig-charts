@@ -132,6 +132,18 @@ controlPlane:
 
 Then give rights to the groups of the provider, as the [README of soaig-core](https://github.com/soaig-org/soaig-core#change-the-configuration) explains.
 
+## Call LLM providers
+
+The plugin `llm-proxy` reads the key of a provider in a secret of its workspace, never in the configuration. A secret `llm-keys` with the key `openai` gives `secret: openai` to the plugins of the workspace `default`:
+
+```yaml
+gateway:
+  secrets:
+    default: llm-keys
+```
+
+A new value is used without restart, once Kubernetes has updated the file in the pods.
+
 ## How it works
 
 - **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
@@ -215,6 +227,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.remoteControlPlane.existingSecret | string | `""` | Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
 | gateway.replicas | int | `2` | Ignored when `autoscaling` is enabled |
 | gateway.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"256Mi"}}` | A CPU limit also sets the number of nginx workers |
+| gateway.secrets | object | `{}` | Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}` |
 | gateway.service.annotations | object | `{}` |  |
 | gateway.service.externalTrafficPolicy | string | `""` | `Local` keeps the address of clients, with `LoadBalancer` or `NodePort` |
 | gateway.service.httpPort | int | `80` |  |

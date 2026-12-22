@@ -61,6 +61,10 @@ spec:
             - name: SOAIG_CLUSTER
               value: {{ . | quote }}
             {{- end }}
+            {{- if $values.secrets }}
+            - name: SOAIG_SECRETS_DIR
+              value: /etc/soaig/secrets
+            {{- end }}
             {{- if $values.tls.existingSecret }}
             - name: SOAIG_TLS_CERTIFICATE
               value: /etc/soaig/public-tls/tls.crt
@@ -116,6 +120,9 @@ spec:
             {{- if $values.tls.additionalSecrets }}
             - {name: certificates, mountPath: /etc/soaig/certificates, readOnly: true}
             {{- end }}
+            {{- range $index, $workspace := keys $values.secrets | sortAlpha }}
+            - {name: secrets-{{ $index }}, mountPath: /etc/soaig/secrets/{{ $workspace }}, readOnly: true}
+            {{- end }}
             {{- with $values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -155,6 +162,10 @@ spec:
                     - {key: tls.crt, path: {{ . }}/tls.crt}
                     - {key: tls.key, path: {{ . }}/tls.key}
               {{- end }}
+        {{- end }}
+        {{- range $index, $workspace := keys $values.secrets | sortAlpha }}
+        - name: secrets-{{ $index }}
+          secret: {secretName: {{ get $values.secrets $workspace }}, defaultMode: 0440}
         {{- end }}
         {{- with $values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

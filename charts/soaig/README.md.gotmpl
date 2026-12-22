@@ -132,6 +132,17 @@ controlPlane:
 
 Then give rights to the groups of the provider, as the [README of soaig-core](https://github.com/soaig-org/soaig-core#change-the-configuration) explains.
 
+## Call LLM providers
+
+The plugin `llm-proxy` reads the key of a provider in a secret of its workspace, never in the configuration. A secret `llm-keys` with the key `openai` gives `secret: openai` to the plugins of the workspace `default`:
+
+```yaml
+gateway:
+  secrets:
+    default: llm-keys
+```
+
+A new value is used without restart, once Kubernetes has updated the file in the pods.
 
 ## How it works
 

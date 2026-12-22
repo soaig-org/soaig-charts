@@ -26,6 +26,20 @@ tests:
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /ready}
       - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /health}
 
+  - it: gives plugins the secrets of each workspace
+    template: gateway/deployment.yaml
+    set: {gateway.secrets: {default: llm-keys, shop: llm-keys.shop}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_SECRETS_DIR, value: /etc/soaig/secrets}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: secrets-1, mountPath: /etc/soaig/secrets/shop, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: secrets-1, secret: {secretName: llm-keys.shop, defaultMode: 288}}
+
   - it: protects the disk of the node from large bodies
     template: gateway/deployment.yaml
     set: {gateway.temporaryStorage: 512Mi}

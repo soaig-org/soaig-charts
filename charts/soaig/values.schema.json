@@ -347,6 +347,11 @@
           "type": "object",
           "additionalProperties": true
         },
+        "secrets": {
+          "description": "Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}`",
+          "type": "object",
+          "additionalProperties": {}
+        },
         "service": {
           "type": "object",
           "properties": {

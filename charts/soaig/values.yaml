@@ -99,6 +99,8 @@ gateway:
     # -- Secret that holds the address of Redis or Valkey, for quotas shared by all gateways
     existingSecret: ""
     key: url
+  # -- Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}`
+  secrets: {} # @schema additionalProperties:{type:string}
   # -- Other [settings](https://github.com/soaig-org/soaig-core#settings), by name, such as `SOAIG_ACCESS_LOG: "off"`
   settings: {} # @schema additionalProperties:true
   autoscaling:
