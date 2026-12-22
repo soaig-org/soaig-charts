@@ -10,7 +10,7 @@
 <p align="center">The Helm chart that installs <a href="https://soaig.org">Soaig</a> on Kubernetes.<br>Questions and ideas are welcome on <a href="https://discord.gg/WNWESv4jex">Discord</a>.</p>
 
 > [!WARNING]
-> Soaig is in early development. This chart needs soaig-core 0.2.0, which is not published yet.
+> Soaig is in early development. The chart needs soaig-core 0.2.0 or later.
 
 How to install it, and every value: [`charts/soaig`](charts/soaig/README.md).
 
