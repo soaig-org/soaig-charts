@@ -39,6 +39,28 @@ tests:
       gateway.remoteControlPlane.address: soaig.example.com:8005
     asserts:
       - failedTemplate: {errorPattern: "gateway.remoteControlPlane.existingSecret is required"}
+  - it: refuses a secret in the values
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.settings.SOAIG_OIDC_CLIENT_SECRET: clear
+    asserts:
+      - failedTemplate: {errorPattern: "does not belong in the values"}
+  - it: refuses a provider without its secret
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.settings.SOAIG_OIDC_ISSUER: https://login.example.com
+    asserts:
+      - failedTemplate: {errorPattern: "needs controlPlane.oidc.existingSecret"}
+  - it: refuses a provider without public address
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.oidc.existingSecret: oidc
+      controlPlane.settings.SOAIG_OIDC_ISSUER: https://login.example.com
+    asserts:
+      - failedTemplate: {errorPattern: "needs SOAIG_OIDC_ISSUER and SOAIG_PUBLIC_URL"}
   - it: refuses an external access that no certificate covers
     template: validate.yaml
     set:

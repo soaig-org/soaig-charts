@@ -70,6 +70,26 @@ Know that:
 
 Gateways can also run alone, without database, on a configuration written in the values: see [`examples/standalone.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/standalone.yaml).
 
+## Sign in with the provider of the company
+
+People can sign in to the portal with an OpenID Connect provider. Declare `<SOAIG_PUBLIC_URL>/v1/session/oidc/callback` there, and put what it gives in a secret:
+
+```bash
+kubectl --namespace soaig create secret generic soaig-oidc \
+  --from-literal=client-id=soaig --from-file=client-secret=client-secret.txt
+```
+
+```yaml
+controlPlane:
+  oidc:
+    existingSecret: soaig-oidc
+  settings:
+    SOAIG_OIDC_ISSUER: https://login.example.com
+    SOAIG_PUBLIC_URL: https://soaig.example.com
+```
+
+Then give rights to the groups of the provider, as the [README of soaig-core](https://github.com/soaig-org/soaig-core#change-the-configuration) explains.
+
 ## How it works
 
 - **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
@@ -116,6 +136,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.networkPolicy.adminFrom | list | `[]` | Who else can reach the Admin API, as the `from` of a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) |
 | controlPlane.networkPolicy.enabled | bool | `true` | Only gateways reach the synchronization port, and only the pods of the namespace the Admin API |
 | controlPlane.nodeSelector | object | `{}` |  |
+| controlPlane.oidc.existingSecret | string | `""` | Secret with the `client-id` and the `client-secret` that your OpenID Connect provider gave for Soaig. Needs `SOAIG_OIDC_ISSUER` and `SOAIG_PUBLIC_URL` in `settings` |
 | controlPlane.podAnnotations | object | `{}` |  |
 | controlPlane.priorityClassName | string | `""` |  |
 | controlPlane.replicas | int | `2` |  |

@@ -106,6 +106,7 @@ source of configuration: this control plane, another one, or a file.
 */}}
 {{- define "soaig.validate" -}}
 {{- $remote := .Values.gateway.remoteControlPlane -}}
+{{- $settings := .Values.controlPlane.settings -}}
 {{- if .Values.controlPlane.enabled -}}
 {{- if not .Values.controlPlane.database.existingSecret -}}
 {{- fail "controlPlane.database.existingSecret is required: the name of a secret with the address of PostgreSQL. Without database, set controlPlane.enabled=false and gateway.config" -}}
@@ -115,6 +116,15 @@ source of configuration: this control plane, another one, or a file.
 {{- end -}}
 {{- if and .Values.controlPlane.external.enabled (not .Values.controlPlane.external.hosts) -}}
 {{- fail "controlPlane.external.hosts is required: the names that gateways outside the cluster use, for the certificate of the control plane" -}}
+{{- end -}}
+{{- if $settings.SOAIG_OIDC_CLIENT_SECRET -}}
+{{- fail "SOAIG_OIDC_CLIENT_SECRET does not belong in the values: put it in a secret, and its name in controlPlane.oidc.existingSecret" -}}
+{{- end -}}
+{{- if and .Values.controlPlane.oidc.existingSecret (not (and $settings.SOAIG_OIDC_ISSUER $settings.SOAIG_PUBLIC_URL)) -}}
+{{- fail "controlPlane.oidc.existingSecret needs SOAIG_OIDC_ISSUER and SOAIG_PUBLIC_URL in controlPlane.settings" -}}
+{{- end -}}
+{{- if and $settings.SOAIG_OIDC_ISSUER (not .Values.controlPlane.oidc.existingSecret) -}}
+{{- fail "SOAIG_OIDC_ISSUER needs controlPlane.oidc.existingSecret: the name of a secret with client-id and client-secret" -}}
 {{- end -}}
 {{- else if not .Values.gateway.enabled -}}
 {{- fail "nothing to install: controlPlane.enabled and gateway.enabled are both false" -}}

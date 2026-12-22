@@ -149,6 +149,16 @@
           "type": "object",
           "additionalProperties": true
         },
+        "oidc": {
+          "type": "object",
+          "properties": {
+            "existingSecret": {
+              "description": "Secret with the `client-id` and the `client-secret` that your OpenID Connect provider gave for Soaig. Needs `SOAIG_OIDC_ISSUER` and `SOAIG_PUBLIC_URL` in `settings`",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "podAnnotations": {
           "type": "object",
           "additionalProperties": true
