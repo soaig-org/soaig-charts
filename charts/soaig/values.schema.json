@@ -141,6 +141,14 @@
             "enabled": {
               "description": "Only gateways reach the synchronization port, and only the pods of the namespace the Admin API",
               "type": "boolean"
+            },
+            "gatewaysFrom": {
+              "description": "Gateways of other namespaces that can reach the synchronization port, as the `from` of a NetworkPolicy",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
             }
           },
           "additionalProperties": false
@@ -148,6 +156,16 @@
         "nodeSelector": {
           "type": "object",
           "additionalProperties": true
+        },
+        "oidc": {
+          "type": "object",
+          "properties": {
+            "existingSecret": {
+              "description": "Secret with the `client-id` and the `client-secret` that your OpenID Connect provider gave for Soaig. Needs `SOAIG_OIDC_ISSUER` and `SOAIG_PUBLIC_URL` in `settings`",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         },
         "podAnnotations": {
           "type": "object",
@@ -210,6 +228,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "cluster": {
+          "description": "Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it",
+          "type": "string"
         },
         "config": {
           "description": "Declarative configuration, only without control plane",
@@ -304,8 +326,12 @@
               "description": "Address of a control plane outside this installation, such as `soaig.example.com:8005`",
               "type": "string"
             },
+            "existingConfigMap": {
+              "description": "In the same Kubernetes as the control plane, instead of a certificate: a copy of its ConfigMap `\u003crelease\u003e-gateway-trust`",
+              "type": "string"
+            },
             "existingSecret": {
-              "description": "Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`",
+              "description": "Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`",
               "type": "string"
             }
           },
@@ -320,6 +346,11 @@
           "description": "A CPU limit also sets the number of nginx workers",
           "type": "object",
           "additionalProperties": true
+        },
+        "secrets": {
+          "description": "Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}`",
+          "type": "object",
+          "additionalProperties": {}
         },
         "service": {
           "type": "object",

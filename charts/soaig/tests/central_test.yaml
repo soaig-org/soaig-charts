@@ -43,8 +43,12 @@ tests:
     template: gateway/deployment.yaml
     set:
       controlPlane.enabled: false
+      gateway.cluster: project-a
       gateway.remoteControlPlane: {address: "soaig.example.com:8005", existingSecret: identity}
     asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_CLUSTER, value: project-a}
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SOAIG_CONTROL_PLANE, value: "soaig.example.com:8005"}
@@ -55,3 +59,30 @@ tests:
       - contains:
           path: spec.template.spec.volumes
           content: {name: trust, secret: {secretName: identity, defaultMode: 288}}
+
+  - it: identifies the gateways of another namespace by their service account
+    template: gateway/deployment.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.cluster: project-b
+      gateway.remoteControlPlane: {address: "soaig-control-plane.soaig.svc:8005", existingConfigMap: trust}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_TOKEN_FILE, value: /etc/soaig/tls/token}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: trust
+            projected:
+              sources:
+                - configMap: {name: trust}
+                - serviceAccountToken: {path: token, audience: soaig-control-plane}
+  - it: lets the gateways of another namespace through the network policy
+    template: control-plane/networkpolicy.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.networkPolicy.gatewaysFrom: [{namespaceSelector: {matchLabels: {team: b}}}]
+    asserts:
+      - equal: {path: "spec.ingress[0].ports", value: [{port: sync}]}
+      - equal: {path: "spec.ingress[0].from[1]", value: {namespaceSelector: {matchLabels: {team: b}}}}

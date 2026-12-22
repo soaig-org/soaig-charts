@@ -75,3 +75,16 @@ tests:
     template: control-plane/deployment.yaml
     asserts:
       - equal: {path: "spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds", value: 5}
+
+  - it: signs people in with the provider of the company
+    template: control-plane/deployment.yaml
+    set:
+      controlPlane.oidc.existingSecret: oidc
+      controlPlane.settings: {SOAIG_OIDC_ISSUER: "https://login.example.com", SOAIG_PUBLIC_URL: "https://soaig.example.com"}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_OIDC_CLIENT_ID, valueFrom: {secretKeyRef: {name: oidc, key: client-id}}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_OIDC_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: oidc, key: client-secret}}}

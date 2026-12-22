@@ -36,7 +36,19 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
 
 Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level.
 
-Kubernetes cannot vouch for the pods of another cluster: each project needs a certificate. Issue it with the authority of the control plane, on a safe machine:
+Each project names its cluster of gateways, and an administrator chooses the workspaces that it serves. The gateways of a project never receive the content of the others. Create its workspace and declare its cluster in the portal, or with the Admin API that the notes of Helm open:
+
+```bash
+curl -X POST http://localhost:8001/v1/workspaces \
+  -H "Authorization: Bearer $SOAIG_ADMIN_TOKEN" -d '{"name": "project-a"}'
+curl -X PUT http://localhost:8001/v1/clusters/project-a \
+  -H "Authorization: Bearer $SOAIG_ADMIN_TOKEN" \
+  -d '{"workspaces": ["project-a"]}'
+```
+
+### A project in another Kubernetes
+
+Kubernetes cannot vouch for the pods of another cluster: the project needs a certificate. Issue it with the authority of the control plane, on a safe machine:
 
 ```bash
 umask 077
@@ -46,11 +58,11 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.2.0 certs --dir /certs --data-plane project-a
+  ltoinel/soaig-gateway:0.3.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
-In the cluster of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+In the Kubernetes of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
 
 ```bash
 kubectl create namespace project-a
@@ -60,20 +72,82 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-
   --values examples/project.yaml
 ```
 
-Know that:
+The certificate lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
 
-- Every gateway receives the whole configuration of the control plane, whatever its project.
-- The pods of a project share its certificate, so `soaigctl data-planes` shows them as one gateway, `project-a`.
-- The certificate of a project lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
+### A project in the same Kubernetes
+
+In another namespace, gateways need no certificate. The cluster accepts their service account, `<namespace>:<release>-gateway` when the release is named `soaig`:
+
+```bash
+curl -X PUT http://localhost:8001/v1/clusters/project-b \
+  -H "Authorization: Bearer $SOAIG_ADMIN_TOKEN" \
+  -d '{"workspaces": ["project-b"], "service_accounts": ["project-b:soaig-gateway"]}'
+```
+
+Let the namespace through the network policy of the control plane:
+
+```yaml
+controlPlane:
+  networkPolicy:
+    gatewaysFrom:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: project-b}
+```
+
+Then copy what the gateways need to trust the control plane, which holds no secret, and install them with [`examples/namespace.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/namespace.yaml):
+
+```bash
+kubectl create namespace project-b
+for file in ca.crt signing.pub; do
+  kubectl --namespace soaig get configmap soaig-gateway-trust \
+    -o "go-template={{index .data \"$file\"}}" > "$file"
+done
+kubectl --namespace project-b create configmap soaig-gateway-trust \
+  --from-file ca.crt --from-file signing.pub
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-b \
+  --values examples/namespace.yaml
+```
 
 ## Without control plane
 
 Gateways can also run alone, without database, on a configuration written in the values: see [`examples/standalone.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/standalone.yaml).
 
+## Sign in with the provider of the company
+
+People can sign in to the portal with an OpenID Connect provider. Declare `<SOAIG_PUBLIC_URL>/v1/session/oidc/callback` there, and put what it gives in a secret:
+
+```bash
+kubectl --namespace soaig create secret generic soaig-oidc \
+  --from-literal=client-id=soaig --from-file=client-secret=client-secret.txt
+```
+
+```yaml
+controlPlane:
+  oidc:
+    existingSecret: soaig-oidc
+  settings:
+    SOAIG_OIDC_ISSUER: https://login.example.com
+    SOAIG_PUBLIC_URL: https://soaig.example.com
+```
+
+Then give rights to the groups of the provider, as the [README of soaig-core](https://github.com/soaig-org/soaig-core#change-the-configuration) explains.
+
+## Call LLM providers
+
+The plugin `llm-proxy` reads the key of a provider in a secret of its workspace, never in the configuration. A secret `llm-keys` with the key `openai` gives `secret: openai` to the plugins of the workspace `default`:
+
+```yaml
+gateway:
+  secrets:
+    default: llm-keys
+```
+
+A new value is used without restart, once Kubernetes has updated the file in the pods.
+
 ## How it works
 
 - **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
-- **Identity**: in the cluster of the control plane, a gateway presents the token that Kubernetes gives to its pod. The control plane has it checked by Kubernetes, and only accepts the service account of this installation. There is nothing to register, even when the autoscaler adds pods.
+- **Identity**: in the cluster of the control plane, a gateway presents the token that Kubernetes gives to its pod. The control plane has it checked by Kubernetes, and only accepts the service account of this installation, or those of the clusters. There is nothing to register, even when the autoscaler adds pods.
 - **Readiness**: a pod receives traffic once it has applied its configuration.
 - **Certificates**: a job creates the authority at installation, and a scheduled one renews the certificate of the control plane every month.
 - **Failure**: when the control plane or the database is down, gateways keep serving, and their containers can restart. A new pod waits for the control plane.
@@ -115,7 +189,9 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
 | controlPlane.networkPolicy.adminFrom | list | `[]` | Who else can reach the Admin API, as the `from` of a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) |
 | controlPlane.networkPolicy.enabled | bool | `true` | Only gateways reach the synchronization port, and only the pods of the namespace the Admin API |
+| controlPlane.networkPolicy.gatewaysFrom | list | `[]` | Gateways of other namespaces that can reach the synchronization port, as the `from` of a NetworkPolicy |
 | controlPlane.nodeSelector | object | `{}` |  |
+| controlPlane.oidc.existingSecret | string | `""` | Secret with the `client-id` and the `client-secret` that your OpenID Connect provider gave for Soaig. Needs `SOAIG_OIDC_ISSUER` and `SOAIG_PUBLIC_URL` in `settings` |
 | controlPlane.podAnnotations | object | `{}` |  |
 | controlPlane.priorityClassName | string | `""` |  |
 | controlPlane.replicas | int | `2` |  |
@@ -130,6 +206,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.autoscaling.maxReplicas | int | `10` |  |
 | gateway.autoscaling.minReplicas | int | `2` |  |
 | gateway.autoscaling.targetCPUUtilization | int | `70` | Percentage of the CPU request |
+| gateway.cluster | string | `""` | Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it |
 | gateway.config | object | `{}` | Declarative configuration, only without control plane |
 | gateway.enabled | bool | `true` | Without it, the chart only installs a control plane for the gateways of other clusters |
 | gateway.extraVolumeMounts | list | `[]` |  |
@@ -146,9 +223,11 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.redis.existingSecret | string | `""` | Secret that holds the address of Redis or Valkey, for quotas shared by all gateways |
 | gateway.redis.key | string | `"url"` |  |
 | gateway.remoteControlPlane.address | string | `""` | Address of a control plane outside this installation, such as `soaig.example.com:8005` |
-| gateway.remoteControlPlane.existingSecret | string | `""` | Secret with the files that `soaigctl certs --data-plane` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
+| gateway.remoteControlPlane.existingConfigMap | string | `""` | In the same Kubernetes as the control plane, instead of a certificate: a copy of its ConfigMap `<release>-gateway-trust` |
+| gateway.remoteControlPlane.existingSecret | string | `""` | Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
 | gateway.replicas | int | `2` | Ignored when `autoscaling` is enabled |
 | gateway.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"256Mi"}}` | A CPU limit also sets the number of nginx workers |
+| gateway.secrets | object | `{}` | Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}` |
 | gateway.service.annotations | object | `{}` |  |
 | gateway.service.externalTrafficPolicy | string | `""` | `Local` keeps the address of clients, with `LoadBalancer` or `NodePort` |
 | gateway.service.httpPort | int | `80` |  |

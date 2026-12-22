@@ -106,6 +106,7 @@ source of configuration: this control plane, another one, or a file.
 */}}
 {{- define "soaig.validate" -}}
 {{- $remote := .Values.gateway.remoteControlPlane -}}
+{{- $settings := .Values.controlPlane.settings -}}
 {{- if .Values.controlPlane.enabled -}}
 {{- if not .Values.controlPlane.database.existingSecret -}}
 {{- fail "controlPlane.database.existingSecret is required: the name of a secret with the address of PostgreSQL. Without database, set controlPlane.enabled=false and gateway.config" -}}
@@ -116,6 +117,15 @@ source of configuration: this control plane, another one, or a file.
 {{- if and .Values.controlPlane.external.enabled (not .Values.controlPlane.external.hosts) -}}
 {{- fail "controlPlane.external.hosts is required: the names that gateways outside the cluster use, for the certificate of the control plane" -}}
 {{- end -}}
+{{- if $settings.SOAIG_OIDC_CLIENT_SECRET -}}
+{{- fail "SOAIG_OIDC_CLIENT_SECRET does not belong in the values: put it in a secret, and its name in controlPlane.oidc.existingSecret" -}}
+{{- end -}}
+{{- if and .Values.controlPlane.oidc.existingSecret (not (and $settings.SOAIG_OIDC_ISSUER $settings.SOAIG_PUBLIC_URL)) -}}
+{{- fail "controlPlane.oidc.existingSecret needs SOAIG_OIDC_ISSUER and SOAIG_PUBLIC_URL in controlPlane.settings" -}}
+{{- end -}}
+{{- if and $settings.SOAIG_OIDC_ISSUER (not .Values.controlPlane.oidc.existingSecret) -}}
+{{- fail "SOAIG_OIDC_ISSUER needs controlPlane.oidc.existingSecret: the name of a secret with client-id and client-secret" -}}
+{{- end -}}
 {{- else if not .Values.gateway.enabled -}}
 {{- fail "nothing to install: controlPlane.enabled and gateway.enabled are both false" -}}
 {{- else if and .Values.gateway.config $remote.address -}}
@@ -123,8 +133,17 @@ source of configuration: this control plane, another one, or a file.
 {{- else if not (or .Values.gateway.config $remote.address) -}}
 {{- fail "without control plane, gateway.config or gateway.remoteControlPlane.address is required" -}}
 {{- end -}}
-{{- if and $remote.address (not $remote.existingSecret) -}}
-{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways" -}}
+{{- if and $remote.address (not (or $remote.existingSecret $remote.existingConfigMap)) -}}
+{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways. In the same Kubernetes as the control plane, existingConfigMap replaces it" -}}
+{{- end -}}
+{{- if and $remote.existingSecret $remote.existingConfigMap -}}
+{{- fail "gateway.remoteControlPlane.existingSecret and existingConfigMap cannot be used together" -}}
+{{- end -}}
+{{- if and $remote.existingConfigMap (not .Values.gateway.cluster) -}}
+{{- fail "gateway.remoteControlPlane.existingConfigMap needs gateway.cluster: the cluster that accepts the service account of the gateways" -}}
+{{- end -}}
+{{- if and .Values.gateway.config .Values.gateway.cluster -}}
+{{- fail "gateway.cluster needs a control plane, and gateway.config replaces it" -}}
 {{- end -}}
 {{- if and .Values.gateway.tls.additionalSecrets (not .Values.gateway.tls.existingSecret) -}}
 {{- fail "gateway.tls.additionalSecrets needs a default certificate in gateway.tls.existingSecret" -}}

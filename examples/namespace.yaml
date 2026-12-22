@@ -1,0 +1,11 @@
+# The gateways of a project in the same Kubernetes as the control plane, in
+# another namespace. They need no certificate: the README of the chart says how
+# to copy the ConfigMap and to declare the cluster.
+controlPlane:
+  enabled: false
+
+gateway:
+  cluster: project-b
+  remoteControlPlane:
+    address: soaig-control-plane.soaig.svc:8005
+    existingConfigMap: soaig-gateway-trust

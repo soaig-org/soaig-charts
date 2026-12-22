@@ -34,7 +34,7 @@ install() {
 }
 
 # Runs a command in a pod of the gateway, whose image has wget and soaigctl.
-in_gateway() { kube exec --stdin deployment/soaig-gateway --container gateway -- "$@"; }
+in_gateway() { kube exec deployment/soaig-gateway --container gateway -- "$@"; }
 
 fetch() { in_gateway wget -qO - -T 5 "http://soaig-gateway/$1"; }
 
@@ -67,9 +67,16 @@ create_database() {
     kube rollout status deployment/soaig-postgresql --timeout 2m
 }
 
+admin_apply() {
+    # "kubectl exec --stdin" sometimes loses its input: the file goes as an argument.
+    # shellcheck disable=SC2016
+    in_gateway env SOAIG_ADMIN_URL=http://soaig-admin:8001 SOAIG_ADMIN_TOKEN="$(admin_token)" \
+        sh -c 'echo "$1" | soaigctl apply -' sh "$(cat)"
+}
+
 # The Admin API of the control plane is a convenient upstream.
 configure() {
-    in_gateway env SOAIG_ADMIN_URL=http://soaig-admin:8001 SOAIG_ADMIN_TOKEN="$(admin_token)" soaigctl apply - <<EOF
+    admin_apply <<EOF
 format: soaig/v1
 services:
   - {name: api, host: soaig-admin, port: 8001}
@@ -164,22 +171,77 @@ issue_identity() {
     done
     image=$(kube get deployment soaig-gateway -o 'jsonpath={.spec.template.spec.containers[0].image}')
     docker run --rm --user "$(id -u)" --volume "$certs:/certs" --entrypoint soaigctl "$image" \
-        certs --dir /certs --data-plane "$1"
+        certs --dir /certs --cluster "$1"
     kubectl --namespace "$project" create secret generic soaig-identity --from-file "$certs/$1"
     rm -r "$certs"
 }
 
+# Sends JSON to the Admin API, from this machine: the image of the gateway has no
+# client for that. Usage: send POST path body
+send() {
+    kubectl --namespace "$namespace" port-forward service/soaig-admin 18001:8001 > /dev/null &
+    forward=$!
+    retry curl --silent --fail http://localhost:18001/healthz
+    curl --silent --show-error --fail --request "$1" --header "Authorization: Bearer $(admin_token)" \
+        --data "$3" "http://localhost:18001/v1/$2" > /dev/null
+    kill "$forward"
+    wait "$forward" || true
+}
+
+# Not localhost, which can be an IPv6 address: the gateway listens on IPv4.
+in_project() { kubectl --namespace "$project" exec "deployment/$1-gateway" --container gateway -- wget -qO - -T 5 "http://127.0.0.1:8000/$2"; }
+
+# The gateways of a project serve its workspace, and know nothing of the others.
+serves_only_its_workspace() {
+    retry in_project "$1" project
+    answer=$(in_project "$1" healthz 2>&1 || true)
+    echo "$answer" | grep -q ' 404 ' || die "the project received another workspace: $answer"
+}
+
+create_project() {
+    kubectl create namespace "$project"
+    send POST workspaces '{"name": "project"}'
+    admin_apply <<EOF
+format: soaig/v1
+workspace: project
+services:
+  - {name: project, host: project.invalid}
+routes:
+  - {name: project, service: project, paths: [/project]}
+plugins:
+  - {name: mock, plugin: mock, route: project, config: {body: project}}
+EOF
+}
+
+test_other_namespace() {
+    say "Gateways of another namespace join by their service account"
+    create_project
+    install "$@" --set-json "controlPlane.networkPolicy.gatewaysFrom=[{\"namespaceSelector\":{\"matchLabels\":{\"kubernetes.io/metadata.name\":\"$project\"}}}]"
+    send PUT clusters/project-b "{\"workspaces\": [\"project\"], \"service_accounts\": [\"$project:near-soaig-gateway\"]}"
+    trust=$(mktemp -d)
+    for file in ca.crt signing.pub; do
+        kube get configmap soaig-gateway-trust -o "go-template={{index .data \"$file\"}}" > "$trust/$file"
+    done
+    kubectl --namespace "$project" create configmap soaig-gateway-trust --from-file "$trust"
+    rm -r "$trust"
+    helm install near charts/soaig --namespace "$project" "$@" --wait --timeout 2m --set controlPlane.enabled=false \
+        --set "gateway.cluster=project-b,gateway.remoteControlPlane.address=soaig-control-plane.$namespace.svc:8005" \
+        --set gateway.remoteControlPlane.existingConfigMap=soaig-gateway-trust > /dev/null
+    serves_only_its_workspace near-soaig
+}
+
 test_central_control_plane() {
-    say "Gateways of another project join the same control plane"
+    say "Gateways of another Kubernetes join with a certificate"
     host=soaig-external.$namespace.svc
     install "$@" --set "controlPlane.external.enabled=true,controlPlane.external.type=NodePort,controlPlane.external.hosts={$host}"
-    kubectl create namespace "$project"
     issue_identity project-a
     helm install soaig charts/soaig --namespace "$project" "$@" --wait --timeout 2m \
-        --set controlPlane.enabled=false,gateway.replicas=1 \
+        --set controlPlane.enabled=false,gateway.cluster=project-a \
         --set "gateway.remoteControlPlane.address=$host:8005,gateway.remoteControlPlane.existingSecret=soaig-identity" > /dev/null
-    retry registered project-a
-    [ "$(kubectl --namespace "$project" get deployment soaig-gateway -o 'jsonpath={.status.readyReplicas}')" = 1 ] || die "the project has no gateway"
+    send PUT clusters/project-a '{"workspaces": ["project"]}'
+    serves_only_its_workspace soaig
+    named() { [ "$(admin data-planes?cluster=project-a | grep -o '"name":"project-a\.' | wc -l)" = 2 ]; }
+    retry named
 }
 
 test_standalone() {
@@ -198,6 +260,7 @@ test_intruder "$@"
 test_renewal
 test_without_control_plane
 test_upgrade "$@"
+test_other_namespace "$@"
 test_central_control_plane "$@"
 test_standalone "$@"
 say "Every test passed"

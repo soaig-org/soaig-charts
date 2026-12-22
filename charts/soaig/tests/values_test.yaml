@@ -39,6 +39,51 @@ tests:
       gateway.remoteControlPlane.address: soaig.example.com:8005
     asserts:
       - failedTemplate: {errorPattern: "gateway.remoteControlPlane.existingSecret is required"}
+  - it: refuses a certificate and a service account together
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.cluster: project
+      gateway.remoteControlPlane: {address: "soaig:8005", existingSecret: identity, existingConfigMap: trust}
+    asserts:
+      - failedTemplate: {errorPattern: "existingSecret and existingConfigMap cannot be used together"}
+  - it: refuses a service account that no cluster accepts
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.remoteControlPlane: {address: "soaig:8005", existingConfigMap: trust}
+    asserts:
+      - failedTemplate: {errorPattern: "existingConfigMap needs gateway.cluster"}
+  - it: refuses a cluster without control plane
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.cluster: project
+      gateway.config: {format: soaig/v1}
+    asserts:
+      - failedTemplate: {errorPattern: "gateway.cluster needs a control plane"}
+  - it: refuses a secret in the values
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.settings.SOAIG_OIDC_CLIENT_SECRET: clear
+    asserts:
+      - failedTemplate: {errorPattern: "does not belong in the values"}
+  - it: refuses a provider without its secret
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.settings.SOAIG_OIDC_ISSUER: https://login.example.com
+    asserts:
+      - failedTemplate: {errorPattern: "needs controlPlane.oidc.existingSecret"}
+  - it: refuses a provider without public address
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.oidc.existingSecret: oidc
+      controlPlane.settings.SOAIG_OIDC_ISSUER: https://login.example.com
+    asserts:
+      - failedTemplate: {errorPattern: "needs SOAIG_OIDC_ISSUER and SOAIG_PUBLIC_URL"}
   - it: refuses an external access that no certificate covers
     template: validate.yaml
     set:
