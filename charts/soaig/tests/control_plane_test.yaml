@@ -88,3 +88,22 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: SOAIG_OIDC_CLIENT_SECRET, valueFrom: {secretKeyRef: {name: oidc, key: client-secret}}}
+
+  - it: has no monitor by default
+    template: control-plane/podmonitor.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: is monitored with the token of a user
+    template: control-plane/podmonitor.yaml
+    set:
+      controlPlane.podMonitor: {enabled: true, existingSecret: prometheus, labels: {release: prometheus}}
+    asserts:
+      - equal: {path: metadata.labels.release, value: prometheus}
+      - equal:
+          path: "spec.podMetricsEndpoints[0]"
+          value:
+            port: admin
+            path: /metrics
+            interval: 30s
+            authorization: {credentials: {name: prometheus, key: token}}

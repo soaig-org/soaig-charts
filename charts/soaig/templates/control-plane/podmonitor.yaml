@@ -1,0 +1,21 @@
+{{- $context := dict "root" $ "component" "control-plane" -}}
+{{- with .Values.controlPlane.podMonitor -}}
+{{- if and .enabled $.Values.controlPlane.enabled -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+  podMetricsEndpoints:
+    - port: admin
+      path: /metrics
+      interval: {{ .interval }}
+      authorization: {credentials: {name: {{ .existingSecret }}, key: token}}
+{{- end }}
+{{- end }}

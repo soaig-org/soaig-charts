@@ -112,3 +112,10 @@ tests:
     set: {controlPlane.database.existingSecret: database, fullnameOverride: edge}
     asserts:
       - equal: {path: metadata.name, value: edge-gateway}
+  - it: refuses to monitor the control plane without a token
+    template: validate.yaml
+    set:
+      controlPlane.database.existingSecret: database
+      controlPlane.podMonitor.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "controlPlane.podMonitor.existingSecret is required"}

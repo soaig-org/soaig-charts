@@ -6,6 +6,11 @@ controlPlane:
   external:
     enabled: true
     hosts: [soaig.example.com]
+  # Tells which gateways the projects have to update.
+  podMonitor:
+    enabled: true
+    # Holds the token of a user, created once the control plane runs.
+    existingSecret: soaig-prometheus
 
 gateway:
   enabled: false

@@ -46,6 +46,13 @@ controlPlane:
     adminFrom: [] # @schema item:object; itemAdditionalProperties:true
     # -- Gateways of other namespaces that can reach the synchronization port, as the `from` of a NetworkPolicy
     gatewaysFrom: [] # @schema item:object; itemAdditionalProperties:true
+  podMonitor:
+    # -- Tells Prometheus which gateways are older than the control plane. Needs the Prometheus operator
+    enabled: false
+    # -- Secret with the `token` of a user, `viewer` in one workspace of each cluster
+    existingSecret: ""
+    labels: {} # @schema additionalProperties:true
+    interval: 30s
   resources: # @schema skipProperties:true; additionalProperties:true
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}

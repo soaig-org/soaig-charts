@@ -171,6 +171,27 @@
           "type": "object",
           "additionalProperties": true
         },
+        "podMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Tells Prometheus which gateways are older than the control plane. Needs the Prometheus operator",
+              "type": "boolean"
+            },
+            "existingSecret": {
+              "description": "Secret with the `token` of a user, `viewer` in one workspace of each cluster",
+              "type": "string"
+            },
+            "interval": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": false
+        },
         "priorityClassName": {
           "type": "string"
         },
