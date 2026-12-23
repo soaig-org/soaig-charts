@@ -58,7 +58,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.3.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.4.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -144,6 +144,27 @@ gateway:
 
 A new value is used without restart, once Kubernetes has updated the file in the pods.
 
+## Update
+
+Save the database first: going back to an older version, with `helm rollback` too, is not supported once its schema has changed.
+
+`helm upgrade` replaces the control plane and its gateways together, without cutting the traffic. When projects install their own gateways, update the control plane first. Use what a version adds, such as the plugin `waf` or gRPC services, once every gateway runs it: an older one keeps its previous configuration.
+
+The portal shows the gateways that are late. For an alert, let Prometheus read the metric `soaig_gateways_to_upgrade`, with the token of a user:
+
+```yaml
+controlPlane:
+  podMonitor:
+    enabled: true
+    existingSecret: soaig-prometheus # with the key token
+  networkPolicy:
+    adminFrom:
+      - namespaceSelector:
+          matchLabels: {kubernetes.io/metadata.name: monitoring}
+```
+
+This user needs the role `viewer` in one workspace of each cluster. The token lasts a year at most: replace it before.
+
 ## How it works
 
 - **Discovery**: gateways find the control plane by the DNS of the cluster. Each one chooses an instance, and another if it disappears.
@@ -193,6 +214,10 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.nodeSelector | object | `{}` |  |
 | controlPlane.oidc.existingSecret | string | `""` | Secret with the `client-id` and the `client-secret` that your OpenID Connect provider gave for Soaig. Needs `SOAIG_OIDC_ISSUER` and `SOAIG_PUBLIC_URL` in `settings` |
 | controlPlane.podAnnotations | object | `{}` |  |
+| controlPlane.podMonitor.enabled | bool | `false` | Tells Prometheus which gateways are older than the control plane. Needs the Prometheus operator |
+| controlPlane.podMonitor.existingSecret | string | `""` | Secret with the `token` of a user, `viewer` in one workspace of each cluster |
+| controlPlane.podMonitor.interval | string | `"30s"` |  |
+| controlPlane.podMonitor.labels | object | `{}` |  |
 | controlPlane.priorityClassName | string | `""` |  |
 | controlPlane.replicas | int | `2` |  |
 | controlPlane.resources.limits.memory | string | `"256Mi"` |  |

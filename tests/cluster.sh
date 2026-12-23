@@ -82,6 +82,9 @@ services:
   - {name: api, host: soaig-admin, port: 8001}
 routes:
   - {name: health, service: api, paths: [/healthz], strip_path: false}
+  - {name: guarded, service: api, paths: [/guarded]}
+plugins:
+  - {name: firewall, plugin: waf, route: guarded, config: {mode: block}}
 EOF
 }
 
@@ -95,6 +98,14 @@ test_installation() {
     for pod in $(kube get pods --selector app.kubernetes.io/component=gateway -o 'jsonpath={.items[*].metadata.name}'); do
         retry registered "$namespace.$pod"
     done
+}
+
+# Its engine is a process of its own, that the limits of the pod must leave alive.
+test_firewall() {
+    say "The firewall stops an attack, and lets the rest through"
+    retry fetch guarded/healthz
+    answer=$(in_gateway wget -S -qO /dev/null -T 5 "http://soaig-gateway/guarded/healthz?id=1%27%20OR%20%271%27=%271" 2>&1 || true)
+    echo "$answer" | grep -q ' 403 ' || die "the attack went through: $answer"
 }
 
 test_scaling() {
@@ -259,6 +270,7 @@ test_standalone() {
 
 create_database
 test_installation "$@"
+test_firewall
 test_scaling "$@"
 test_intruder "$@"
 test_renewal

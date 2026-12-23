@@ -117,6 +117,9 @@ source of configuration: this control plane, another one, or a file.
 {{- if and .Values.controlPlane.external.enabled (not .Values.controlPlane.external.hosts) -}}
 {{- fail "controlPlane.external.hosts is required: the names that gateways outside the cluster use, for the certificate of the control plane" -}}
 {{- end -}}
+{{- if and .Values.controlPlane.podMonitor.enabled (not .Values.controlPlane.podMonitor.existingSecret) -}}
+{{- fail "controlPlane.podMonitor.existingSecret is required: a secret with the token that Prometheus sends" -}}
+{{- end -}}
 {{- if $settings.SOAIG_OIDC_CLIENT_SECRET -}}
 {{- fail "SOAIG_OIDC_CLIENT_SECRET does not belong in the values: put it in a secret, and its name in controlPlane.oidc.existingSecret" -}}
 {{- end -}}
