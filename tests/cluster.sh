@@ -112,7 +112,7 @@ test_intruder() {
     kube get deployment soaig-gateway -o json \
         | sed -e 's/"serviceAccountName": "soaig-gateway"/"serviceAccountName": "intruder"/' \
             -e 's/"serviceAccount": "soaig-gateway"/"serviceAccount": "intruder"/' \
-            -e '0,/"name": "soaig-gateway"/s//"name": "intruder"/' \
+            -e 's/"name": "soaig-gateway"/"name": "intruder"/' \
             -e 's/"replicas": [0-9]*/"replicas": 1/' \
             -e 's|"app.kubernetes.io/instance": "soaig"|"app.kubernetes.io/instance": "intruder"|' \
         | kube create -f - > /dev/null
@@ -177,15 +177,19 @@ issue_identity() {
 }
 
 # Sends JSON to the Admin API, from this machine: the image of the gateway has no
-# client for that. Usage: send POST path body
+# client for that. The port is a free one: another Soaig may run on this machine.
+# Usage: send POST path body
 send() {
-    kubectl --namespace "$namespace" port-forward service/soaig-admin 18001:8001 > /dev/null &
+    forwarding=$(mktemp)
+    kubectl --namespace "$namespace" port-forward service/soaig-admin :8001 > "$forwarding" &
     forward=$!
-    retry curl --silent --fail http://localhost:18001/healthz
+    retry grep -q '^Forwarding from 127' "$forwarding"
+    address=$(sed -n 's/^Forwarding from \(127[^ ]*\) .*/\1/p' "$forwarding")
     curl --silent --show-error --fail --request "$1" --header "Authorization: Bearer $(admin_token)" \
-        --data "$3" "http://localhost:18001/v1/$2" > /dev/null
+        --data "$3" "http://$address/v1/$2" > /dev/null
     kill "$forward"
     wait "$forward" || true
+    rm "$forwarding"
 }
 
 # Not localhost, which can be an IPv6 address: the gateway listens on IPv4.
@@ -240,7 +244,7 @@ test_central_control_plane() {
         --set "gateway.remoteControlPlane.address=$host:8005,gateway.remoteControlPlane.existingSecret=soaig-identity" > /dev/null
     send PUT clusters/project-a '{"workspaces": ["project"]}'
     serves_only_its_workspace soaig
-    named() { [ "$(admin data-planes?cluster=project-a | grep -o '"name":"project-a\.' | wc -l)" = 2 ]; }
+    named() { [ "$(admin data-planes?cluster=project-a | grep -o '"name":"project-a\.' | wc -l)" -eq 2 ]; }
     retry named
 }
 
