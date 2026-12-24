@@ -58,7 +58,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.5.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.6.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -80,7 +80,7 @@ Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certi
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.5.0 certs --dir /certs --revoke project-a
+  ltoinel/soaig-gateway:0.6.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
