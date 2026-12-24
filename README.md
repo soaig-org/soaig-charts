@@ -10,7 +10,7 @@
 <p align="center">The Helm chart that installs <a href="https://soaig.org">Soaig</a> on Kubernetes.<br>Questions and ideas are welcome on <a href="https://discord.gg/WNWESv4jex">Discord</a>.</p>
 
 > [!WARNING]
-> Soaig is in early development. The chart needs soaig-core 0.5.0 or later.
+> Soaig is not ready for production before version 1.0. The chart needs soaig-core 0.5.0 or later.
 
 How to install it, and every value: [`charts/soaig`](charts/soaig/README.md).
 
@@ -46,7 +46,7 @@ bin/lefthook install
 | Folder | Content |
 | --- | --- |
 | `charts/soaig/` | Chart, and its unit tests in `tests/` |
-| `examples/` | Values for production, for the control plane of a company and its projects, and for gateways alone; database for a trial |
+| `examples/` | Values for a gateway open to the Internet, for the control plane of a company and its projects, and for gateways alone; database for a trial |
 | `tests/` | Tests on a real cluster |
 | `tools/` | Checks run by the Git hooks and by CI |
 
