@@ -58,7 +58,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.4.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.6.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -73,6 +73,21 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-
 ```
 
 The certificate lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
+
+### Refuse a project
+
+Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certificate before it ends. Fetch the authority again as above, put the certificate in `certs/project-a`, and revoke its name:
+
+```bash
+docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
+  ltoinel/soaig-gateway:0.6.0 certs --dir /certs --revoke project-a
+kubectl --namespace soaig patch secret soaig-authority \
+  --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
+kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
+rm -r certs/authority
+```
+
+The next time, fetch `crl.pem` with the authority: it holds the names that you already refused. The gateways are cut off once Kubernetes has updated the file in the pods, about a minute later. They keep the configuration that they have: change the keys of the consumers that they served.
 
 ### A project in the same Kubernetes
 
@@ -148,7 +163,7 @@ A new value is used without restart, once Kubernetes has updated the file in the
 
 Save the database first: going back to an older version, with `helm rollback` too, is not supported once its schema has changed.
 
-`helm upgrade` replaces the control plane and its gateways together, without cutting the traffic. When projects install their own gateways, update the control plane first. Use what a version adds, such as the plugin `waf` or gRPC services, once every gateway runs it: an older one keeps its previous configuration.
+`helm upgrade` replaces the control plane and its gateways together, without cutting the traffic. When projects install their own gateways, update the control plane first. Use what a version adds, such as a new plugin, once every gateway runs it: an older one keeps its previous configuration. The [notes of soaig-core](https://github.com/soaig-org/soaig-core/releases) say what else changes.
 
 The portal shows the gateways that are late. For an alert, let Prometheus read the metric `soaig_gateways_to_upgrade`, with the token of a user:
 

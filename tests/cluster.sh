@@ -173,16 +173,25 @@ test_upgrade() {
     retry fetch healthz
 }
 
-# Issues a certificate with the authority of the cluster, as the documentation says.
-issue_identity() {
+# Copies the authority of the cluster on this machine, in a new folder.
+fetch_authority() {
     certs=$(mktemp -d)
     mkdir "$certs/authority"
     for file in ca.crt ca.key signing.key signing.pub; do
         kube get secret soaig-authority -o "go-template={{index .data \"$file\" | base64decode}}" > "$certs/authority/$file"
     done
+}
+
+# Usage: authority_command arguments of "soaigctl certs"
+authority_command() {
     image=$(kube get deployment soaig-gateway -o 'jsonpath={.spec.template.spec.containers[0].image}')
-    docker run --rm --user "$(id -u)" --volume "$certs:/certs" --entrypoint soaigctl "$image" \
-        certs --dir /certs --cluster "$1"
+    docker run --rm --user "$(id -u)" --volume "$certs:/certs" --entrypoint soaigctl "$image" certs --dir /certs "$@"
+}
+
+# Issues a certificate with the authority of the cluster, as the documentation says.
+issue_identity() {
+    fetch_authority
+    authority_command --cluster "$1"
     kubectl --namespace "$project" create secret generic soaig-identity --from-file "$certs/$1"
     rm -r "$certs"
 }
@@ -259,6 +268,26 @@ test_central_control_plane() {
     retry named
 }
 
+# As the documentation says too.
+test_revocation() {
+    say "A revoked certificate cuts the gateways off, and they keep serving"
+    fetch_authority
+    mkdir "$certs/project-a"
+    kubectl --namespace "$project" get secret soaig-identity -o 'go-template={{index .data "tls.crt" | base64decode}}' > "$certs/project-a/tls.crt"
+    authority_command --revoke project-a
+    kube patch secret soaig-authority --patch "{\"data\": {\"crl.pem\": \"$(base64 < "$certs/authority/crl.pem" | tr -d '\n')\"}}"
+    rm -r "$certs"
+    kube create job revocation --from cronjob/soaig-certificates
+    revoked() { kube logs --selector app.kubernetes.io/component=control-plane --tail -1 | grep -q 'project-a.*the certificate is revoked'; }
+    # Kubernetes takes up to a minute or two to update the file in the pods.
+    attempts=6
+    until (retry revoked) 2> /dev/null; do
+        attempts=$((attempts - 1))
+        [ "$attempts" -gt 0 ] || die "the revoked certificate is still accepted"
+    done
+    in_project soaig project > /dev/null || die "the gateways of the project stopped"
+}
+
 test_standalone() {
     say "Gateways run without control plane, on a file"
     helm install alone charts/soaig --namespace "$namespace" "$@" --wait --timeout 1m \
@@ -278,5 +307,6 @@ test_without_control_plane
 test_upgrade "$@"
 test_other_namespace "$@"
 test_central_control_plane "$@"
+test_revocation
 test_standalone "$@"
 say "Every test passed"
