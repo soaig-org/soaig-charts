@@ -100,6 +100,11 @@ topologySpreadConstraints:
 {{- default (printf "%s-admin" (include "soaig.fullname" .)) .Values.controlPlane.adminToken.existingSecret -}}
 {{- end -}}
 
+{{- define "soaig.databaseSecret" -}}
+{{- $database := .Values.controlPlane.database -}}
+{{- ternary (printf "%s-trial-database" (include "soaig.fullname" .)) $database.existingSecret $database.trial -}}
+{{- end -}}
+
 {{/*
 Combinations that Kubernetes would accept and that cannot work. A gateway has one
 source of configuration: this control plane, another one, or a file.
@@ -108,8 +113,12 @@ source of configuration: this control plane, another one, or a file.
 {{- $remote := .Values.gateway.remoteControlPlane -}}
 {{- $settings := .Values.controlPlane.settings -}}
 {{- if .Values.controlPlane.enabled -}}
-{{- if not .Values.controlPlane.database.existingSecret -}}
-{{- fail "controlPlane.database.existingSecret is required: the name of a secret with the address of PostgreSQL. Without database, set controlPlane.enabled=false and gateway.config" -}}
+{{- $database := .Values.controlPlane.database -}}
+{{- if not (or $database.existingSecret $database.trial) -}}
+{{- fail "controlPlane.database.existingSecret is required: the name of a secret with the address of PostgreSQL. To try Soaig, controlPlane.database.trial=true installs one. Without database, set controlPlane.enabled=false and gateway.config" -}}
+{{- end -}}
+{{- if and $database.existingSecret $database.trial -}}
+{{- fail "controlPlane.database.existingSecret and trial cannot be used together" -}}
 {{- end -}}
 {{- if or .Values.gateway.config $remote.address -}}
 {{- fail "gateway.config and gateway.remoteControlPlane replace the control plane of this chart: set controlPlane.enabled=false to use one of them" -}}

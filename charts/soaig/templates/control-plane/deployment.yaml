@@ -29,7 +29,7 @@ spec:
           {{- include "soaig.containerSecurity" . | nindent 10 }}
           env:
             - name: SOAIG_DATABASE_URL
-              valueFrom: {secretKeyRef: {name: {{ $values.database.existingSecret }}, key: {{ $values.database.key }}}}
+              valueFrom: {secretKeyRef: {name: {{ include "soaig.databaseSecret" . }}, key: {{ ternary "uri" $values.database.key $values.database.trial }}}}
             - name: SOAIG_ADMIN_TOKEN
               valueFrom: {secretKeyRef: {name: {{ include "soaig.adminSecret" . }}, key: {{ $values.adminToken.key }}}}
             - name: SOAIG_KUBERNETES_SERVICE_ACCOUNTS

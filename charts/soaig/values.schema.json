@@ -41,12 +41,16 @@
           "type": "object",
           "properties": {
             "existingSecret": {
-              "description": "Required. Secret that holds the address of PostgreSQL, such as `postgres://user:password@host:5432/soaig`",
+              "description": "Secret that holds the address of PostgreSQL, such as `postgres://user:password@host:5432/soaig`. Required without `trial`",
               "type": "string"
             },
             "key": {
               "description": "Key of the address in the secret. `uri` is the one of CloudNativePG",
               "type": "string"
+            },
+            "trial": {
+              "description": "Installs a PostgreSQL to try Soaig, with a disk of 1 GiB, but without backup nor replica. Not with Argo CD, which would generate a new password each time",
+              "type": "boolean"
             }
           },
           "additionalProperties": false

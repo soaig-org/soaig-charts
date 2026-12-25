@@ -30,7 +30,7 @@ tests/cluster.sh     # in the current cluster, made for tests
 - A combination of values that cannot work fails at installation, with a message that says what to do.
 - Pods run as a normal user, on a read-only file system, without any capability. The rights of each service account are the smallest ones.
 - No secret in the values: they name an existing secret.
-- The chart installs no database.
+- The database of the chart is only for a trial, and off by default. It stays simple: no backup, no replica, no value of its own.
 - Nothing may change the authority of an installation: gateways would refuse their configuration.
 - `appVersion` is a version of soaig-core, and `version` changes with each publication.
 

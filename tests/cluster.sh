@@ -3,13 +3,11 @@
 # cannot prove. It needs kubectl, helm and a cluster made for tests.
 #
 # Usage: tests/cluster.sh [helm arguments, such as --set gateway.image.tag=test]
-#   POSTGRES_IMAGE  image of the test database
 set -eu
 cd "$(dirname "$0")/.."
 
 namespace=soaig-test
 project=soaig-test-project
-postgres_image=${POSTGRES_IMAGE:-postgres:17-alpine}
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
@@ -29,7 +27,7 @@ on_exit() {
 
 install() {
     helm upgrade --install soaig charts/soaig --namespace "$namespace" \
-        --set controlPlane.database.existingSecret=soaig-database \
+        --set controlPlane.database.trial=true \
         --wait --timeout 3m "$@" > /dev/null
 }
 
@@ -55,16 +53,11 @@ retry() {
     done
 }
 
-create_database() {
+create_namespace() {
     # A previous run may still be leaving.
     kubectl wait "namespace/$namespace" "namespace/$project" --for delete --timeout 2m 2> /dev/null || true
     kubectl create namespace "$namespace"
     trap on_exit EXIT
-    password=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
-    kube create secret generic soaig-database --from-literal=password="$password" \
-        --from-literal=uri="postgres://soaig:$password@soaig-postgresql:5432/soaig"
-    sed "s|image: postgres:.*|image: $postgres_image|" examples/postgresql.yaml | kube apply -f -
-    kube rollout status deployment/soaig-postgresql --timeout 2m
 }
 
 admin_apply() {
@@ -297,7 +290,7 @@ test_standalone() {
     echo "$answer" | grep -q ' 50[234] ' || die "unexpected answer: $answer"
 }
 
-create_database
+create_namespace
 test_installation "$@"
 test_firewall
 test_scaling "$@"
