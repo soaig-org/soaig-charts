@@ -28,5 +28,5 @@ tests:
     template: certificates/rbac.yaml
     documentIndex: 1
     asserts:
-      - equal: {path: "rules[1]", value: {apiGroups: [""], resources: [secrets], resourceNames: [soaig-authority], verbs: [get]}}
+      - equal: {path: "rules[1]", value: {apiGroups: [""], resources: [secrets], resourceNames: [soaig-authority], verbs: [get, patch]}}
       - lengthEqual: {path: rules, count: 4}
