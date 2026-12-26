@@ -137,7 +137,8 @@ test_ingress() {
             -CAfile /tmp/ca.crt -verify_return_error' sh "$host"
     }
     status() { in_gateway wget -S -qO /dev/null -T 5 "http://$host/$1" 2>&1 | grep -q " $2 "; }
-    retry status missing 503
+    # The DNS may still give the address of a control plane that is gone: the controller tries it for a minute.
+    (retry status missing 503) 2> /dev/null || (retry status missing 503) 2> /dev/null || retry status missing 503
     retry served openapi.yaml
     retry secured
     explained() { kube get events --field-selector involvedObject.kind=Ingress | grep -q 'The service missing does not exist'; }
