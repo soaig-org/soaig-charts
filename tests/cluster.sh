@@ -127,10 +127,12 @@ test_ingress() {
         -keyout "$folder/tls.key" -out "$folder/tls.crt" 2> /dev/null
     kube create secret tls api-tls --cert "$folder/tls.crt" --key "$folder/tls.key"
     ingress "$host" /openapi.yaml
+    # shellcheck disable=SC2016
     in_gateway sh -c 'echo "$1" > /tmp/ca.crt' sh "$(cat "$folder/tls.crt")"
     rm -r "$folder"
     served() { in_gateway wget -qO - -T 5 "http://$host/$1"; }
     secured() {
+        # shellcheck disable=SC2016
         in_gateway sh -c 'echo | /usr/local/openresty/openssl3/bin/openssl s_client -connect "$1:443" -servername "$1" \
             -CAfile /tmp/ca.crt -verify_return_error' sh "$host"
     }
