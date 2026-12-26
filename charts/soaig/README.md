@@ -60,7 +60,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.7.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -82,7 +82,7 @@ Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certi
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.7.0 certs --dir /certs --revoke project-a
+  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
@@ -235,7 +235,7 @@ This user needs the role `viewer` in one workspace of each cluster. The token la
 
 ## Know before you use it
 
-- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it.
+- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it. After the update to the chart 0.6.0, back it up again: it gains `encryption.key`, which protects the private keys that the workspaces keep in the database.
 - With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
 - The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
 - The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.

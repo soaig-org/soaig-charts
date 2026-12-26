@@ -79,11 +79,17 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
-        # Written by the certificates job. The pod waits for it.
+        # Written by the certificates job. The pod waits for it, and for the key of the
+        # database: an update adds it to an older installation, and it is only read at startup.
         - name: tls
-          secret:
-            secretName: {{ include "soaig.fullname" . }}-control-plane-tls
+          projected:
             defaultMode: 0440
+            sources:
+              - secret:
+                  name: {{ include "soaig.fullname" . }}-control-plane-tls
+              - secret:
+                  name: {{ include "soaig.fullname" . }}-control-plane-tls
+                  items: [{key: encryption.key, path: encryption.key}]
         {{- with $values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
