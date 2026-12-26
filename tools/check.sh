@@ -21,7 +21,7 @@ tools/generate.sh
 say "Unit tests"
 helm-unittest "$chart"
 
-for values in production standalone central project namespace ingress; do
+for values in trial production standalone central project namespace ingress; do
     values=examples/$values.yaml
     say "$values"
     helm lint --strict --quiet "$chart" --values "$values"
@@ -31,6 +31,3 @@ for values in production standalone central project namespace ingress; do
                 -schema-location default -schema-location "$schemas"
     done
 done
-
-say "examples/postgresql.yaml"
-kubeconform -strict -summary examples/postgresql.yaml

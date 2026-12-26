@@ -1,0 +1,102 @@
+{{- if and .Values.controlPlane.enabled .Values.controlPlane.database.trial -}}
+{{- $component := dict "root" $ "component" "trial-database" -}}
+{{- $name := include "soaig.databaseSecret" . -}}
+{{- $secret := lookup "v1" "Secret" .Release.Namespace $name -}}
+{{- $password := dig "data" "password" "" $secret | b64dec | default (randAlphaNum 32) -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  {{- include "soaig.metadata" $component | nindent 2 }}
+  annotations:
+    # The disk stays too, and only opens with this password.
+    helm.sh/resource-policy: keep
+data:
+  # Generated once, then read again from the cluster.
+  password: {{ $password | b64enc }}
+  uri: {{ printf "postgres://soaig:%s@%s:5432/soaig?sslmode=disable" $password $name | b64enc }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  {{- include "soaig.metadata" $component | nindent 2 }}
+spec:
+  serviceName: {{ $name }}
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "soaig.labels" $component | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The user "postgres" of the image.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgresql
+          image: postgres:17-alpine
+          {{- include "soaig.containerSecurity" . | nindent 10 }}
+          env:
+            - {name: POSTGRES_USER, value: soaig}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $name }}, key: password}}
+            - {name: PGDATA, value: /data/pgdata}
+          ports:
+            - {name: postgresql, containerPort: 5432}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, soaig, -h, 127.0.0.1]}
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: run, mountPath: /var/run/postgresql}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "soaig.metadata" $component | nindent 2 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "soaig.selectorLabels" $component | nindent 4 }}
+  ports:
+    - {name: postgresql, port: 5432, targetPort: postgresql}
+{{- if .Values.controlPlane.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "soaig.metadata" $component | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $component | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: postgresql}]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "soaig.selectorLabels" (dict "root" $ "component" "control-plane") | nindent 14 }}
+{{- end }}
+{{- end }}
