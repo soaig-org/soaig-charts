@@ -12,6 +12,9 @@ spec:
     {{- include "soaig.selectorLabels" $context | nindent 4 }}
   ports:
     - {name: sync, port: 8005, targetPort: sync}
+    {{- if .Values.gateway.ingress.enabled }}
+    - {name: admin-https, port: 8443, targetPort: admin-https}
+    {{- end }}
 ---
 apiVersion: v1
 kind: Service

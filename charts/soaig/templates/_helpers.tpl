@@ -96,6 +96,11 @@ topologySpreadConstraints:
 {{ include "soaig.fullname" . }}-control-plane
 {{- end -}}
 
+{{/* Not empty when the gateways open their HTTPS port. */}}
+{{- define "soaig.https" -}}
+{{- if or .Values.gateway.tls.existingSecret .Values.gateway.ingress.enabled }}yes{{ end -}}
+{{- end -}}
+
 {{- define "soaig.adminSecret" -}}
 {{- default (printf "%s-admin" (include "soaig.fullname" .)) .Values.controlPlane.adminToken.existingSecret -}}
 {{- end -}}
@@ -156,6 +161,9 @@ source of configuration: this control plane, another one, or a file.
 {{- end -}}
 {{- if and .Values.gateway.config .Values.gateway.cluster -}}
 {{- fail "gateway.cluster needs a control plane, and gateway.config replaces it" -}}
+{{- end -}}
+{{- if and .Values.gateway.ingress.enabled (not (and .Values.controlPlane.enabled .Values.gateway.enabled)) -}}
+{{- fail "gateway.ingress needs the control plane and the gateways of this chart" -}}
 {{- end -}}
 {{- if and .Values.gateway.tls.additionalSecrets (not .Values.gateway.tls.existingSecret) -}}
 {{- fail "gateway.tls.additionalSecrets needs a default certificate in gateway.tls.existingSecret" -}}

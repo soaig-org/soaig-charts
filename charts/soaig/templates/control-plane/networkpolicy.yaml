@@ -26,6 +26,13 @@ spec:
       {{- end }}
     {{- end }}
     {{- end }}
+    {{- if .Values.gateway.ingress.enabled }}
+    - ports: [{port: admin-https}]
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "soaig.selectorLabels" (dict "root" $ "component" "ingress") | nindent 14 }}
+    {{- end }}
     - ports: [{port: admin}]
       from:
         - podSelector: {}

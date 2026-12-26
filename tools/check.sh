@@ -21,7 +21,7 @@ tools/generate.sh
 say "Unit tests"
 helm-unittest "$chart"
 
-for values in trial production standalone central project namespace; do
+for values in trial production standalone central project namespace ingress; do
     values=examples/$values.yaml
     say "$values"
     helm lint --strict --quiet "$chart" --values "$values"

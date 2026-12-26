@@ -95,10 +95,20 @@ gateway:
     type: ClusterIP # @schema enum:[ClusterIP, NodePort, LoadBalancer]
     annotations: {} # @schema additionalProperties:true
     httpPort: 80
-    # -- Open when `tls.existingSecret` is set
+    # -- Open when `tls.existingSecret` is set, or with `ingress`
     httpsPort: 443
     # -- `Local` keeps the address of clients, with `LoadBalancer` or `NodePort`
     externalTrafficPolicy: "" # @schema enum:["", Cluster, Local]
+  ingress:
+    # -- Serves the Ingress objects of the whole cluster that have this class, with their certificates
+    enabled: false
+    # -- `ingressClassName` of these objects. The chart creates this class
+    className: soaig
+    # -- Workspace that receives them, made for that: its services and its routes come from Kubernetes only
+    workspace: kubernetes
+    resources: # @schema skipProperties:true; additionalProperties:true
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 256Mi}
   tls:
     # -- TLS secret of the default public certificate
     existingSecret: ""
