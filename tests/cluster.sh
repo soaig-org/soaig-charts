@@ -126,10 +126,9 @@ test_ingress() {
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:$host" \
         -keyout "$folder/tls.key" -out "$folder/tls.crt" 2> /dev/null
     kube create secret tls api-tls --cert "$folder/tls.crt" --key "$folder/tls.key"
-    ingress "$host" /healthz
+    ingress "$host" /openapi.yaml
     in_gateway sh -c 'echo "$1" > /tmp/ca.crt' sh "$(cat "$folder/tls.crt")"
     rm -r "$folder"
-    # The route of the first test has no host: this one goes first.
     served() { in_gateway wget -qO - -T 5 "http://$host/$1"; }
     secured() {
         in_gateway sh -c 'echo | /usr/local/openresty/openssl3/bin/openssl s_client -connect "$1:443" -servername "$1" \
@@ -137,7 +136,7 @@ test_ingress() {
     }
     status() { in_gateway wget -S -qO /dev/null -T 5 "http://$host/$1" 2>&1 | grep -q " $2 "; }
     retry status missing 503
-    retry served healthz
+    retry served openapi.yaml
     retry secured
     explained() { kube get events --field-selector involvedObject.kind=Ingress | grep -q 'The service missing does not exist'; }
     retry explained
@@ -150,20 +149,25 @@ workspace: kubernetes
 plugins:
   - {name: key, plugin: key-auth, service: $namespace.soaig-admin.admin, config: {}}
 EOF
-    retry status healthz 401
+    retry status openapi.yaml 401
     kube delete ingress/api
     disabled() { admin workspaces/kubernetes/services | grep -q '"enabled":false.*"name":"'"$namespace.soaig-admin.admin"; }
     retry disabled
-    ingress "$host" /healthz
+    ingress "$host" /openapi.yaml
     # It never answers without the key, not even for a moment.
     attempts=10
-    until status healthz 401; do
-        ! served healthz > /dev/null 2>&1 || die "the API came back without its key"
+    until status openapi.yaml 401; do
+        ! served openapi.yaml > /dev/null 2>&1 || die "the API came back without its key"
         attempts=$((attempts - 1))
         [ "$attempts" -gt 0 ] || die "the Ingress did not come back"
         sleep 1
     done
     kube delete ingress/api
+
+    # The next tests start without the controller, once the gateways that it needed are gone.
+    install "$@"
+    settled() { ! kube get pods | grep -q Terminating; }
+    retry settled
 }
 
 # Its engine is a process of its own, that the limits of the pod must leave alive.
