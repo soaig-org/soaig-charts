@@ -299,6 +299,28 @@
           },
           "additionalProperties": false
         },
+        "ingress": {
+          "type": "object",
+          "properties": {
+            "className": {
+              "description": "`ingressClassName` of these objects. The chart creates this class",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Serves the Ingress objects of the whole cluster that have this class, with their certificates",
+              "type": "boolean"
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "workspace": {
+              "description": "Workspace that receives them, made for that: its services and its routes come from Kubernetes only",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
         "nodeSelector": {
           "type": "object",
           "additionalProperties": true
@@ -393,7 +415,7 @@
               "type": "integer"
             },
             "httpsPort": {
-              "description": "Open when `tls.existingSecret` is set",
+              "description": "Open when `tls.existingSecret` is set, or with `ingress`",
               "type": "integer"
             },
             "type": {

@@ -13,6 +13,13 @@ tests:
           path: spec.template.spec.containers[0].env
           content: {name: SOAIG_DATABASE_URL, valueFrom: {secretKeyRef: {name: database, key: uri}}}
 
+  - it: waits for the key that encrypts the database
+    template: control-plane/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes[0].projected.sources
+          content: {secret: {name: soaig-control-plane-tls, items: [{key: encryption.key, path: encryption.key}]}}
+
   - it: lets the DNS give every instance
     template: control-plane/services.yaml
     documentIndex: 0

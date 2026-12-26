@@ -1,0 +1,108 @@
+suite: ingress controller
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.database.existingSecret: database
+  gateway.ingress.enabled: true
+tests:
+  - it: installs nothing by default
+    set: {gateway.ingress.enabled: false}
+    templates: [ingress/deployment.yaml, ingress/class.yaml, ingress/rbac.yaml]
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: serves its class and publishes the address of the gateways
+    template: ingress/deployment.yaml
+    set:
+      gateway.ingress: {className: edge, workspace: cluster}
+      clusterDomain: k8s.example
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - soaigctl
+            - ingress
+            - --class=edge
+            - --workspace=cluster
+            - --publish-service=edge/soaig-gateway
+            - --cluster-domain=k8s.example
+            - --token-file=/etc/soaig/tls/token
+            - --ca-file=/etc/soaig/tls/ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_ADMIN_URL, value: "https://soaig-control-plane:8443"}
+
+  - it: creates the class
+    template: ingress/class.yaml
+    asserts:
+      - equal: {path: metadata.name, value: soaig}
+      - equal: {path: spec.controller, value: soaig.org/ingress-controller}
+
+  - it: cannot list the secrets
+    template: ingress/rbac.yaml
+    documentIndex: 1
+    asserts:
+      - equal: {path: metadata.name, value: edge-soaig-ingress}
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: [secrets], verbs: [get]}
+
+  - it: is known by the control plane, in HTTPS
+    template: control-plane/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_KUBERNETES_WORKSPACES, value: "edge:soaig-ingress=kubernetes"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_ADMIN_TLS_LISTEN, value: ":8443"}
+  - it: reaches the control plane alone
+    template: control-plane/networkpolicy.yaml
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            ports: [{port: admin-https}]
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: soaig
+                    app.kubernetes.io/instance: soaig
+                    app.kubernetes.io/component: ingress
+  - it: finds the HTTPS port of the control plane
+    template: control-plane/services.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: spec.ports
+          content: {name: admin-https, port: 8443, targetPort: admin-https}
+
+  - it: opens the HTTPS port of the gateways without a default certificate
+    template: gateway/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_HTTPS, value: "on"}
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content: {name: https, containerPort: 8443}
+  - it: opens the HTTPS port of their service
+    template: gateway/service.yaml
+    asserts:
+      - contains:
+          path: spec.ports
+          content: {name: https, port: 443, targetPort: https}
+  - it: leaves the choice of the administrator
+    template: gateway/deployment.yaml
+    set: {gateway.settings.SOAIG_HTTPS: "off"}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_HTTPS, value: "on"}
+
+  - it: needs the control plane of the chart
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.config: {format: soaig/v1}
+    asserts:
+      - failedTemplate: {errorPattern: "gateway.ingress needs the control plane"}

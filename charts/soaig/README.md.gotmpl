@@ -25,6 +25,8 @@ The secret that CloudNativePG writes, `<cluster>-app`, works as it is. For a tri
 
 The notes that Helm prints explain how to reach the Admin API and the portal. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
 
+To serve the `Ingress` objects of the cluster, see [below](#serve-the-ingress-objects).
+
 ## Control plane of the company
 
 The control plane runs in one cluster, and opens its synchronization port, 8005, to the others. In that cluster, install it with [`examples/central.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/central.yaml), where `controlPlane.external.hosts` has the name that gateways use:
@@ -123,6 +125,49 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-
   --values examples/namespace.yaml
 ```
 
+## Serve the Ingress objects
+
+Soaig can be the ingress controller of the cluster. A team then publishes its API with a standard `Ingress`, without an access to the portal:
+
+```yaml
+gateway:
+  ingress:
+    enabled: true
+  service:
+    type: LoadBalancer
+```
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orders
+  namespace: shop
+spec:
+  ingressClassName: soaig
+  tls:
+    - {hosts: [shop.example.com], secretName: shop-tls}
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /orders
+            pathType: Prefix
+            backend: {service: {name: orders, port: {name: http}}}
+```
+
+The chart starts one more pod, the controller. It fills the workspace `kubernetes`, which it creates, with these objects and their certificates. Its services are named after the namespace, the service and the port, here `shop.orders.http`.
+
+- **Protect an API**: add a plugin, such as `key-auth`, to this service in the portal, or to the whole workspace. It stays when the `Ingress` goes away and comes back. The services and the routes only change in Kubernetes.
+- **Find a mistake**: `kubectl --namespace shop describe ingress orders` shows what Soaig could not serve, and why.
+- **Certificates**: the secret of `tls` is used within a minute, and so is a new one. With [cert-manager](https://cert-manager.io), the solver of the issuer needs the class too: `http01: {ingress: {ingressClassName: soaig}}`. A plugin that asks for a key on the whole workspace would refuse the check of the authority: put it on the services instead.
+- **Limit the hosts**: who can write an `Ingress` can ask for any host. Give a list of hosts to the workspace `kubernetes` to refuse the others.
+- **Come from ingress-nginx**: Soaig ignores its annotations, and lists them in the events of the object. Its plugins replace them. Both controllers can run side by side: change the class of one `Ingress` at a time.
+- **Rights**: the controller reads the `Ingress` objects and the services of the whole cluster. It can also read a secret whose name it knows, and only asks for the ones that an `Ingress` names.
+- **`SOAIG_ADMIN_ALLOWED_IPS`**: add the addresses of the pods to it, if you use it.
+
+An `Ingress` without `ingressClassName`, or with the old annotation `kubernetes.io/ingress.class`, is not served, unless the class of Soaig is the default one of the cluster. The Gateway API is not supported yet.
+
 ## Without control plane
 
 Gateways can also run alone, without database, on a configuration written in the values: see [`examples/standalone.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/standalone.yaml).
@@ -190,7 +235,7 @@ This user needs the role `viewer` in one workspace of each cluster. The token la
 
 ## Know before you use it
 
-- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it.
+- `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it. After the update to the chart 0.6.0, back it up again: it gains `encryption.key`, which protects the private keys that the workspaces keep in the database.
 - With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
 - The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
 - The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
