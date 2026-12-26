@@ -15,10 +15,11 @@ rules:
   - apiGroups: [""]
     resources: [secrets, configmaps]
     verbs: [create]
+  # A new version may add a key to an authority that exists.
   - apiGroups: [""]
     resources: [secrets]
     resourceNames: [{{ $name }}-authority]
-    verbs: [get]
+    verbs: [get, patch]
   - apiGroups: [""]
     resources: [secrets]
     resourceNames: [{{ $name }}-control-plane-tls]
