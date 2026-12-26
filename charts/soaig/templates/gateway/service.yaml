@@ -19,7 +19,7 @@ spec:
   # The status port is left out on purpose: it shows metrics and targets.
   ports:
     - {name: http, port: {{ $values.httpPort }}, targetPort: http}
-    {{- if .Values.gateway.tls.existingSecret }}
+    {{- if include "soaig.https" . }}
     - {name: https, port: {{ $values.httpsPort }}, targetPort: https}
     {{- end }}
 {{- end }}

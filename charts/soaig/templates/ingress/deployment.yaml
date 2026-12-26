@@ -1,0 +1,50 @@
+{{- if .Values.gateway.ingress.enabled -}}
+{{- $context := dict "root" $ "component" "ingress" "values" .Values.gateway -}}
+{{- $values := .Values.gateway.ingress -}}
+{{- $name := include "soaig.fullname" . -}}
+# One is enough: without it, the gateways keep serving what they have.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- include "soaig.metadata" $context | nindent 2 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $context | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "soaig.labels" $context | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}-ingress
+      enableServiceLinks: false
+      {{- include "soaig.podSecurity" . | nindent 6 }}
+      {{- include "soaig.scheduling" $context | trim | nindent 6 }}
+      containers:
+        - name: ingress
+          {{- include "soaig.image" (dict "root" $ "image" .Values.gateway.image) | nindent 10 }}
+          {{- include "soaig.containerSecurity" . | nindent 10 }}
+          command:
+            - soaigctl
+            - ingress
+            - --class={{ $values.className }}
+            - --workspace={{ $values.workspace }}
+            - --publish-service={{ .Release.Namespace }}/{{ $name }}-gateway
+            - --cluster-domain={{ .Values.clusterDomain }}
+            - --token-file=/etc/soaig/tls/token
+            - --ca-file=/etc/soaig/tls/ca.crt
+          env:
+            - name: SOAIG_ADMIN_URL
+              value: https://{{ include "soaig.controlPlaneHost" . }}:8443
+          resources:
+            {{- toYaml $values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: trust, mountPath: /etc/soaig/tls, readOnly: true}
+      volumes:
+        - name: trust
+          projected:
+            sources:
+              - configMap: {name: {{ $name }}-gateway-trust}
+              - serviceAccountToken: {path: token, audience: soaig-control-plane}
+{{- end }}

@@ -34,6 +34,12 @@ spec:
               valueFrom: {secretKeyRef: {name: {{ include "soaig.adminSecret" . }}, key: {{ $values.adminToken.key }}}}
             - name: SOAIG_KUBERNETES_SERVICE_ACCOUNTS
               value: {{ .Release.Namespace }}:{{ include "soaig.fullname" . }}-gateway
+            {{- if .Values.gateway.ingress.enabled }}
+            # The controller sends private keys: never in clear.
+            - {name: SOAIG_ADMIN_TLS_LISTEN, value: ":8443"}
+            - name: SOAIG_KUBERNETES_WORKSPACES
+              value: {{ .Release.Namespace }}:{{ include "soaig.fullname" . }}-ingress={{ .Values.gateway.ingress.workspace }}
+            {{- end }}
             {{- with $values.oidc.existingSecret }}
             - name: SOAIG_OIDC_CLIENT_ID
               valueFrom: {secretKeyRef: {name: {{ . }}, key: client-id}}
@@ -46,6 +52,9 @@ spec:
           ports:
             - {name: admin, containerPort: 8001}
             - {name: sync, containerPort: 8005}
+            {{- if .Values.gateway.ingress.enabled }}
+            - {name: admin-https, containerPort: 8443}
+            {{- end }}
           readinessProbe:
             httpGet: {path: /readyz, port: admin}
             periodSeconds: 5

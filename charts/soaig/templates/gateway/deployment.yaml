@@ -71,6 +71,9 @@ spec:
             - name: SOAIG_TLS_KEY
               value: /etc/soaig/public-tls/tls.key
             {{- end }}
+            {{- if and $values.ingress.enabled (not (hasKey $values.settings "SOAIG_HTTPS")) }}
+            - {name: SOAIG_HTTPS, value: "on"}
+            {{- end }}
             {{- if $values.tls.additionalSecrets }}
             - name: SOAIG_CERTIFICATES_DIR
               value: /etc/soaig/certificates
@@ -84,7 +87,7 @@ spec:
             {{- end }}
           ports:
             - {name: http, containerPort: 8000}
-            {{- if $values.tls.existingSecret }}
+            {{- if include "soaig.https" . }}
             - {name: https, containerPort: 8443}
             {{- end }}
             - {name: status, containerPort: 8100}

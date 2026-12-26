@@ -100,6 +100,72 @@ test_installation() {
     done
 }
 
+# Usage: ingress <host> <path>. The service is the Admin API, in the namespace of the test.
+ingress() {
+    kube apply -f - > /dev/null <<EOF
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: api}
+spec:
+  ingressClassName: soaig
+  tls: [{hosts: [$1], secretName: api-tls}]
+  rules:
+    - host: $1
+      http:
+        paths:
+          - {path: $2, pathType: Exact, backend: {service: {name: soaig-admin, port: {name: admin}}}}
+          - {path: /missing, pathType: Prefix, backend: {service: {name: missing, port: {number: 80}}}}
+EOF
+}
+
+test_ingress() {
+    say "The gateways serve an Ingress, with its certificate and its plugins"
+    install "$@" --set gateway.ingress.enabled=true
+    host=soaig-gateway.$namespace.svc
+    folder=$(mktemp -d)
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=test -addext "subjectAltName=DNS:$host" \
+        -keyout "$folder/tls.key" -out "$folder/tls.crt" 2> /dev/null
+    kube create secret tls api-tls --cert "$folder/tls.crt" --key "$folder/tls.key"
+    ingress "$host" /healthz
+    in_gateway sh -c 'echo "$1" > /tmp/ca.crt' sh "$(cat "$folder/tls.crt")"
+    rm -r "$folder"
+    # The route of the first test has no host: this one goes first.
+    served() { in_gateway wget -qO - -T 5 "http://$host/$1"; }
+    secured() {
+        in_gateway sh -c 'echo | /usr/local/openresty/openssl3/bin/openssl s_client -connect "$1:443" -servername "$1" \
+            -CAfile /tmp/ca.crt -verify_return_error' sh "$host"
+    }
+    status() { in_gateway wget -S -qO /dev/null -T 5 "http://$host/$1" 2>&1 | grep -q " $2 "; }
+    retry status missing 503
+    retry served healthz
+    retry secured
+    explained() { kube get events --field-selector involvedObject.kind=Ingress | grep -q 'The service missing does not exist'; }
+    retry explained
+    [ "$(field ingress/api '{.status.loadBalancer.ingress[0].ip}')" = "$(field service/soaig-gateway '{.spec.clusterIP}')" ] \
+        || die "the Ingress has no address"
+
+    admin_apply <<EOF
+format: soaig/v1
+workspace: kubernetes
+plugins:
+  - {name: key, plugin: key-auth, service: $namespace.soaig-admin.admin, config: {}}
+EOF
+    retry status healthz 401
+    kube delete ingress/api
+    disabled() { admin workspaces/kubernetes/services | grep -q '"enabled":false.*"name":"'"$namespace.soaig-admin.admin"; }
+    retry disabled
+    ingress "$host" /healthz
+    # It never answers without the key, not even for a moment.
+    attempts=10
+    until status healthz 401; do
+        ! served healthz > /dev/null 2>&1 || die "the API came back without its key"
+        attempts=$((attempts - 1))
+        [ "$attempts" -gt 0 ] || die "the Ingress did not come back"
+        sleep 1
+    done
+    kube delete ingress/api
+}
+
 # Its engine is a process of its own, that the limits of the pod must leave alive.
 test_firewall() {
     say "The firewall stops an attack, and lets the rest through"
@@ -300,6 +366,7 @@ test_standalone() {
 create_database
 test_installation "$@"
 test_firewall
+test_ingress "$@"
 test_scaling "$@"
 test_intruder "$@"
 test_renewal
