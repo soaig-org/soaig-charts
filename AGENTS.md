@@ -1,6 +1,6 @@
 # Soaig charts, instructions for coding agents
 
-Soaig is a minimalist, open source gateway: an API gateway first, an AI gateway next. This repository holds the Helm chart that installs it on Kubernetes. The gateway and the control plane are in [soaig-core](https://github.com/soaig-org/soaig-core).
+Soaig is the minimalist, open source API Gateway + APP Gateway + AI Gateway + WAF. This repository holds the Helm chart that installs it on Kubernetes. The gateway and the control plane are in [soaig-core](https://github.com/soaig-org/soaig-core).
 
 ## Structure
 
