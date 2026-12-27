@@ -66,7 +66,28 @@ curl -X PUT http://localhost:8001/v1/clusters/project-a \
 
 ### A project in another Kubernetes
 
-Kubernetes cannot vouch for the pods of another cluster: the project needs a certificate. Issue it with the authority of the control plane, on a safe machine:
+Kubernetes cannot vouch for the pods of another cluster: the project needs a token. Create it in the portal, with **Add a gateway**, or with `soaigctl`:
+
+```bash
+umask 077
+soaigctl join-token --cluster project-a --days 365 project-a-2027 > token
+```
+
+In the Kubernetes of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+
+```bash
+kubectl create namespace project-a
+kubectl --namespace project-a create secret generic soaig-join-token --from-file token
+rm token
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
+  --values examples/project.yaml
+```
+
+Each pod draws its own key, obtains a certificate with the token, and the control plane renews it. A new pod needs the token too, after an update or with autoscaling: create another one before the end, a year at most, replace the secret and restart the gateways.
+
+### With a certificate instead of a token
+
+All the gateways of the project can also share a certificate. Issue it with the authority of the control plane, on a safe machine:
 
 ```bash
 umask 077
@@ -80,21 +101,36 @@ docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soai
 rm -r certs/authority
 ```
 
-In the Kubernetes of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+Put it in a secret of the project, in the place of the token:
 
 ```bash
-kubectl create namespace project-a
 kubectl --namespace project-a create secret generic soaig-identity --from-file certs/project-a
 rm -r certs
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
-  --values examples/project.yaml
+```
+
+```yaml
+gateway:
+  cluster: project-a
+  remoteControlPlane:
+    address: soaig.example.com:8005
+    existingSecret: soaig-identity
 ```
 
 The certificate lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
 
 ### Refuse a project
 
-Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certificate before it ends. Fetch the authority again as above, put the certificate in `certs/project-a`, and revoke its name:
+Revoke its token, then remove the gateways that `GET /v1/data-planes?cluster=project-a` lists. They are cut off within 20 seconds:
+
+```bash
+curl -X DELETE http://localhost:8001/v1/join-tokens/project-a-2027 \
+  -H "Authorization: Bearer $SOAIG_ADMIN_TOKEN"
+soaigctl remove-gateway <name>
+```
+
+They keep the configuration that they have: change the keys of the consumers that they served.
+
+With a certificate, there is no token to revoke. Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certificate before it ends. Fetch the authority again as above, put the certificate in `certs/project-a`, and revoke its name:
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \

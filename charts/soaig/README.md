@@ -66,7 +66,28 @@ curl -X PUT http://localhost:8001/v1/clusters/project-a \
 
 ### A project in another Kubernetes
 
-Kubernetes cannot vouch for the pods of another cluster: the project needs a certificate. Issue it with the authority of the control plane, on a safe machine:
+Kubernetes cannot vouch for the pods of another cluster: the project needs a token. Create it in the portal, with **Add a gateway**, or with `soaigctl`:
+
+```bash
+umask 077
+soaigctl join-token --cluster project-a --days 365 project-a-2027 > token
+```
+
+In the Kubernetes of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+
+```bash
+kubectl create namespace project-a
+kubectl --namespace project-a create secret generic soaig-join-token --from-file token
+rm token
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
+  --values examples/project.yaml
+```
+
+Each pod draws its own key, obtains a certificate with the token, and the control plane renews it. A new pod needs the token too, after an update or with autoscaling: create another one before the end, a year at most, replace the secret and restart the gateways.
+
+### With a certificate instead of a token
+
+All the gateways of the project can also share a certificate. Issue it with the authority of the control plane, on a safe machine:
 
 ```bash
 umask 077
@@ -80,21 +101,36 @@ docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soai
 rm -r certs/authority
 ```
 
-In the Kubernetes of the project, put it in a secret and install the gateways with [`examples/project.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/project.yaml), where `gateway.remoteControlPlane.address` has the same name and the port:
+Put it in a secret of the project, in the place of the token:
 
 ```bash
-kubectl create namespace project-a
 kubectl --namespace project-a create secret generic soaig-identity --from-file certs/project-a
 rm -r certs
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
-  --values examples/project.yaml
+```
+
+```yaml
+gateway:
+  cluster: project-a
+  remoteControlPlane:
+    address: soaig.example.com:8005
+    existingSecret: soaig-identity
 ```
 
 The certificate lasts one year. Issue it again before it ends, replace the secret and restart the gateways.
 
 ### Refuse a project
 
-Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certificate before it ends. Fetch the authority again as above, put the certificate in `certs/project-a`, and revoke its name:
+Revoke its token, then remove the gateways that `GET /v1/data-planes?cluster=project-a` lists. They are cut off within 20 seconds:
+
+```bash
+curl -X DELETE http://localhost:8001/v1/join-tokens/project-a-2027 \
+  -H "Authorization: Bearer $SOAIG_ADMIN_TOKEN"
+soaigctl remove-gateway <name>
+```
+
+They keep the configuration that they have: change the keys of the consumers that they served.
+
+With a certificate, there is no token to revoke. Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certificate before it ends. Fetch the authority again as above, put the certificate in `certs/project-a`, and revoke its name:
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
@@ -277,8 +313,8 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.database.trial | bool | `false` | Installs a PostgreSQL to try Soaig, with a disk of 1 GiB, but without backup nor replica. Not with Argo CD, which would generate a new password each time |
 | controlPlane.enabled | bool | `true` | Without it, gateways join another one (`gateway.remoteControlPlane`), or run alone on a file (`gateway.config`) |
 | controlPlane.external.annotations | object | `{}` |  |
-| controlPlane.external.enabled | bool | `false` | Opens the synchronization port to gateways outside the cluster. They need a certificate |
-| controlPlane.external.from | list | `[]` | Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the certificate is always checked |
+| controlPlane.external.enabled | bool | `false` | Opens the synchronization port to gateways outside the cluster. They need a join token or a certificate |
+| controlPlane.external.from | list | `[]` | Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the token or the certificate is always checked |
 | controlPlane.external.hosts | list | `[]` | Names that these gateways use to reach the control plane, such as `soaig.example.com` |
 | controlPlane.external.type | string | `"LoadBalancer"` |  |
 | controlPlane.extraVolumeMounts | list | `[]` |  |
@@ -309,7 +345,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.autoscaling.maxReplicas | int | `10` |  |
 | gateway.autoscaling.minReplicas | int | `2` |  |
 | gateway.autoscaling.targetCPUUtilization | int | `70` | Percentage of the CPU request |
-| gateway.cluster | string | `""` | Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it |
+| gateway.cluster | string | `""` | Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it. Not needed with a join token, which gives it |
 | gateway.config | object | `{}` | Declarative configuration, only without control plane |
 | gateway.enabled | bool | `true` | Without it, the chart only installs a control plane for the gateways of other clusters |
 | gateway.extraVolumeMounts | list | `[]` |  |
@@ -332,8 +368,10 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.redis.existingSecret | string | `""` | Secret that holds the address of Redis or Valkey, for quotas shared by all gateways |
 | gateway.redis.key | string | `"url"` |  |
 | gateway.remoteControlPlane.address | string | `""` | Address of a control plane outside this installation, such as `soaig.example.com:8005` |
-| gateway.remoteControlPlane.existingConfigMap | string | `""` | In the same Kubernetes as the control plane, instead of a certificate: a copy of its ConfigMap `<release>-gateway-trust` |
-| gateway.remoteControlPlane.existingSecret | string | `""` | Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
+| gateway.remoteControlPlane.existingConfigMap | string | `""` | In the same Kubernetes as the control plane, instead of a token: a copy of its ConfigMap `<release>-gateway-trust` |
+| gateway.remoteControlPlane.existingSecret | string | `""` | Instead of a token, secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub` |
+| gateway.remoteControlPlane.joinToken.existingSecret | string | `""` | Secret with the token of a cluster, that `soaigctl join-token --cluster` gives. Each pod obtains its own certificate with it, new ones too: replace the token before its end |
+| gateway.remoteControlPlane.joinToken.key | string | `"token"` |  |
 | gateway.replicas | int | `2` | Ignored when `autoscaling` is enabled |
 | gateway.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"256Mi"}}` | A CPU limit also sets the number of nginx workers |
 | gateway.secrets | object | `{}` | Secrets with the keys that plugins such as `llm-proxy` present to other services, by workspace: `{default: llm-keys}` |

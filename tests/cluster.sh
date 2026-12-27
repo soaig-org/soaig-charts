@@ -345,6 +345,22 @@ test_central_control_plane() {
     retry named
 }
 
+test_join_token() {
+    say "Gateways of another Kubernetes join with a token, new pods too"
+    send PUT clusters/project-c '{"workspaces": ["project"]}'
+    token=$(in_gateway env SOAIG_ADMIN_URL=http://soaig-admin:8001 SOAIG_ADMIN_TOKEN="$(admin_token)" \
+        soaigctl join-token --cluster project-c --days 1 project-c)
+    kubectl --namespace "$project" create secret generic soaig-join-token --from-literal "token=$token"
+    helm install token charts/soaig --namespace "$project" "$@" --wait --timeout 2m \
+        --set controlPlane.enabled=false,gateway.replicas=1 \
+        --set "gateway.remoteControlPlane.address=soaig-external.$namespace.svc:8005" \
+        --set gateway.remoteControlPlane.joinToken.existingSecret=soaig-join-token > /dev/null
+    serves_only_its_workspace token-soaig
+    kubectl --namespace "$project" scale deployment/token-soaig-gateway --replicas 2
+    kubectl --namespace "$project" rollout status deployment/token-soaig-gateway --timeout 1m
+    helm uninstall token --namespace "$project" --wait > /dev/null
+}
+
 # As the documentation says too.
 test_revocation() {
     say "A revoked certificate cuts the gateways off, and they keep serving"
@@ -385,6 +401,7 @@ test_without_control_plane
 test_upgrade "$@"
 test_other_namespace "$@"
 test_central_control_plane "$@"
+test_join_token "$@"
 test_revocation
 test_standalone "$@"
 say "Every test passed"

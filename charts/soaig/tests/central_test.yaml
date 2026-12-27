@@ -60,6 +60,28 @@ tests:
           path: spec.template.spec.volumes
           content: {name: trust, secret: {secretName: identity, defaultMode: 288}}
 
+  - it: lets the gateways join with a token
+    template: gateway/deployment.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.remoteControlPlane: {address: "soaig.example.com:8005", joinToken: {existingSecret: join}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_JOIN_TOKEN, valueFrom: {secretKeyRef: {name: join, key: token}}}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_CLUSTER}
+          any: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {name: trust}
+          any: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {name: config}
+          any: true
+
   - it: identifies the gateways of another namespace by their service account
     template: gateway/deployment.yaml
     set:

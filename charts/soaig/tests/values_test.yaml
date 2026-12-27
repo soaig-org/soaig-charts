@@ -38,13 +38,28 @@ tests:
       gateway.remoteControlPlane: {address: "soaig.example.com:8005", existingSecret: identity}
     asserts:
       - failedTemplate: {errorPattern: "cannot be used together"}
-  - it: refuses a remote control plane without certificate
+  - it: refuses a remote control plane without identity
     template: validate.yaml
     set:
       controlPlane.enabled: false
       gateway.remoteControlPlane.address: soaig.example.com:8005
     asserts:
-      - failedTemplate: {errorPattern: "gateway.remoteControlPlane.existingSecret is required"}
+      - failedTemplate: {errorPattern: "gateway.remoteControlPlane.joinToken.existingSecret is required"}
+  - it: refuses a token without the address where it is used
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.config: {format: soaig/v1}
+      gateway.remoteControlPlane.joinToken.existingSecret: join
+    asserts:
+      - failedTemplate: {errorPattern: "gateway.remoteControlPlane.address is required"}
+  - it: refuses a token and a certificate together
+    template: validate.yaml
+    set:
+      controlPlane.enabled: false
+      gateway.remoteControlPlane: {address: "soaig:8005", existingSecret: identity, joinToken: {existingSecret: join}}
+    asserts:
+      - failedTemplate: {errorPattern: "cannot be used together"}
   - it: refuses a certificate and a service account together
     template: validate.yaml
     set:
