@@ -52,7 +52,7 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
   --values examples/central.yaml
 ```
 
-Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level.
+Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level. A client without a certificate can open a connection to this port, only to ask to join with a token: keep it on the private network of the company.
 
 Each project names its cluster of gateways, and an administrator chooses the workspaces that it serves. The gateways of a project never receive the content of the others. Create its workspace and declare its cluster in the portal, or with the Admin API that the notes of Helm open:
 

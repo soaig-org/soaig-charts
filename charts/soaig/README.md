@@ -52,7 +52,7 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
   --values examples/central.yaml
 ```
 
-Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level.
+Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level. A client without a certificate can open a connection to this port, only to ask to join with a token: keep it on the private network of the company.
 
 Each project names its cluster of gateways, and an administrator chooses the workspaces that it serves. The gateways of a project never receive the content of the others. Create its workspace and declare its cluster in the portal, or with the Admin API that the notes of Helm open:
 
@@ -76,7 +76,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -98,7 +98,7 @@ Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certi
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --revoke project-a
+  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
