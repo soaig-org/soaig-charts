@@ -1,0 +1,8 @@
+# To try Soaig: PostgreSQL comes with it, without backup nor replica. For a real
+# installation, see production.yaml.
+controlPlane:
+  replicas: 1
+  database:
+    trial: true
+gateway:
+  replicas: 1

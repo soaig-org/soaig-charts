@@ -8,14 +8,23 @@ The gateway answers in the cluster on http://{{ $name }}-gateway.{{ .Release.Nam
 {{- end }}
 {{- if .Values.controlPlane.enabled }}
 
-To configure it, open the Admin API and the portal on your machine:
+To open the portal, keep this command running:
+
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $name }}-admin 8001
+
+Then create the first administrator with the link that this one writes:
+
+  kubectl -n {{ .Release.Namespace }} exec deployment/{{ $name }}-control-plane -- soaig-control-plane admin-link
+
+With files and soaigctl, use the administrator token instead:
 
   export SOAIG_ADMIN_URL=http://localhost:8001
   export SOAIG_ADMIN_TOKEN=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "soaig.adminSecret" . }} -o jsonpath='{.data.{{ .Values.controlPlane.adminToken.key }}}' | base64 -d)
-  kubectl -n {{ .Release.Namespace }} port-forward service/{{ $name }}-admin 8001 &
   soaigctl apply soaig.yaml
+{{- if .Values.controlPlane.database.trial }}
 
-The portal is then on http://localhost:8001/portal/. Sign in with the token to create the first users.
+The database is only for a trial: it has no backup, and no replica.
+{{- end }}
 {{- if .Values.controlPlane.external.enabled }}
 
 Gateways of other clusters join it on port 8005 of the service {{ $name }}-external. Each project needs a certificate:

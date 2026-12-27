@@ -10,7 +10,7 @@
 <p align="center">The Helm chart that installs <a href="https://soaig.org">Soaig</a>, the minimalist API Gateway + APP Gateway + AI Gateway + WAF, on Kubernetes.<br>Questions and ideas are welcome on <a href="https://discord.gg/WNWESv4jex">Discord</a>.</p>
 
 > [!WARNING]
-> Soaig is not ready for production before version 1.0. The chart needs soaig-core 0.8.0 or later.
+> Soaig is not ready for production before version 1.0. The chart needs soaig-core 0.9.0 or later.
 
 How to install it, and every value: [`charts/soaig`](charts/soaig/README.md).
 
@@ -19,14 +19,8 @@ How to install it, and every value: [`charts/soaig`](charts/soaig/README.md).
 With a cluster, `kubectl` and Helm:
 
 ```bash
-password=$(openssl rand -hex 16)
-kubectl create namespace soaig
-kubectl --namespace soaig create secret generic soaig-database \
-  --from-literal=password="$password" \
-  --from-literal=uri="postgres://soaig:$password@soaig-postgresql:5432/soaig"
-kubectl --namespace soaig apply --filename examples/postgresql.yaml
-helm install soaig charts/soaig --namespace soaig --wait \
-  --set controlPlane.database.existingSecret=soaig-database
+helm install soaig charts/soaig --namespace soaig --create-namespace --wait \
+  --values examples/trial.yaml
 ```
 
 ## Work on the chart
@@ -46,7 +40,7 @@ bin/lefthook install
 | Folder | Content |
 | --- | --- |
 | `charts/soaig/` | Chart, and its unit tests in `tests/` |
-| `examples/` | Values for a gateway open to the Internet, for the control plane of a company and its projects, and for gateways alone; database for a trial |
+| `examples/` | Values for a trial, for a gateway open to the Internet, for the control plane of a company and its projects, and for gateways alone |
 | `tests/` | Tests on a real cluster |
 | `tools/` | Checks run by the Git hooks and by CI |
 

@@ -1,0 +1,55 @@
+suite: trial database
+release: {name: soaig, namespace: edge}
+set:
+  controlPlane.database.trial: true
+templates:
+  - control-plane/trial-database.yaml
+  - control-plane/deployment.yaml
+tests:
+  - it: is not installed by default
+    template: control-plane/trial-database.yaml
+    set:
+      controlPlane.database: {existingSecret: database, trial: false}
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: gives its address to the control plane
+    template: control-plane/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SOAIG_DATABASE_URL, valueFrom: {secretKeyRef: {name: soaig-trial-database, key: uri}}}
+
+  - it: generates a password, which stays with the disk
+    template: control-plane/trial-database.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex: {path: data.password, pattern: "^[A-Za-z0-9+/=]{44}$"}
+      - equal: {path: 'metadata.annotations["helm.sh/resource-policy"]', value: keep}
+  - it: keeps the password of the cluster at each upgrade
+    template: control-plane/trial-database.yaml
+    documentIndex: 0
+    kubernetesProvider:
+      scheme:
+        "v1/Secret": {gvr: {version: v1, resource: secrets}, namespaced: true}
+      objects:
+        - {apiVersion: v1, kind: Secret, metadata: {name: soaig-trial-database, namespace: edge}, data: {password: a2VwdA==}}
+    asserts:
+      - equal: {path: data.password, value: a2VwdA==}
+      - equal:
+          path: data.uri
+          value: postgres://soaig:kept@soaig-trial-database:5432/soaig?sslmode=disable
+          decodeBase64: true
+
+  - it: only answers to the control plane
+    template: control-plane/trial-database.yaml
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: soaig
+                  app.kubernetes.io/instance: soaig
+                  app.kubernetes.io/component: control-plane

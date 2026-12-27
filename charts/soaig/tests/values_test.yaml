@@ -5,6 +5,12 @@ tests:
     template: validate.yaml
     asserts:
       - failedTemplate: {errorPattern: "controlPlane.database.existingSecret is required"}
+  - it: refuses two databases
+    template: validate.yaml
+    set:
+      controlPlane.database: {existingSecret: database, trial: true}
+    asserts:
+      - failedTemplate: {errorPattern: "existingSecret and trial cannot be used together"}
   - it: needs a configuration without control plane
     template: validate.yaml
     set: {controlPlane.enabled: false}

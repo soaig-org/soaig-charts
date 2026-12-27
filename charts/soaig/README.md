@@ -8,6 +8,22 @@ Soaig, the minimalist and open source gateway for your APIs. This chart installs
 | Control plane of the company | One place configures the gateways of several projects, in other clusters | [Control plane of the company](#control-plane-of-the-company) |
 | Gateways alone | The configuration is a file, without database | [Without control plane](#without-control-plane) |
 
+## Try it
+
+One command installs everything, with a PostgreSQL that has a disk but no backup and no replica:
+
+```bash
+helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig --create-namespace \
+  --set controlPlane.database.trial=true
+```
+
+The notes that Helm prints give the two commands that open the portal and create the first administrator. To delete the trial with its data:
+
+```bash
+helm uninstall soaig --namespace soaig
+kubectl delete namespace soaig
+```
+
 ## Install
 
 The control plane needs a PostgreSQL database, and reads its address in a secret:
@@ -21,9 +37,9 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
   --set controlPlane.database.existingSecret=soaig-database
 ```
 
-The secret that CloudNativePG writes, `<cluster>-app`, works as it is. For a trial without database at hand, see [`examples/postgresql.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/postgresql.yaml).
+The secret that CloudNativePG writes, `<cluster>-app`, works as it is.
 
-The notes that Helm prints explain how to reach the Admin API and the portal. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
+The notes that Helm prints explain how to open the portal, create the first administrator and use the Admin API. [`examples/production.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/production.yaml) has HTTPS, shared quotas, autoscaling and monitoring.
 
 To serve the `Ingress` objects of the cluster, see [below](#serve-the-ingress-objects).
 
@@ -36,7 +52,7 @@ helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
   --values examples/central.yaml
 ```
 
-Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level.
+Point this name to the address of the service `soaig-external`. The traffic is encrypted from end to end, so a load balancer in front must work at the TCP level. A client without a certificate can open a connection to this port, only to ask to join with a token: keep it on the private network of the company.
 
 Each project names its cluster of gateways, and an administrator chooses the workspaces that it serves. The gateways of a project never receive the content of the others. Create its workspace and declare its cluster in the portal, or with the Admin API that the notes of Helm open:
 
@@ -60,7 +76,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -82,7 +98,7 @@ Keep `project-a/tls.crt`, which is not a secret, to be able to refuse this certi
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.8.0 certs --dir /certs --revoke project-a
+  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
@@ -236,7 +252,8 @@ This user needs the role `viewer` in one workspace of each cluster. The token la
 ## Know before you use it
 
 - `helm uninstall` leaves the secrets `<release>-authority` and `<release>-control-plane-tls`, and the ConfigMap `<release>-gateway-trust`. A later installation on the same database needs the authority: it signs the configuration. Back it up with the database, and delete it only with it. After the update to the chart 0.6.0, back it up again: it gains `encryption.key`, which protects the private keys that the workspaces keep in the database.
-- With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret`. The generated token would change each time.
+- With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret` and `controlPlane.database.existingSecret`. The generated token and the password of the trial database would change each time.
+- The trial database keeps its secret and its disk after `helm uninstall`: a later installation finds them again.
 - The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
 - The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
 
@@ -255,8 +272,9 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.adminToken.existingSecret | string | `""` | Secret that holds the administrator token, 32 characters or more. Generated by default. Set it with Argo CD, which would generate a new one each time |
 | controlPlane.adminToken.key | string | `"token"` |  |
 | controlPlane.affinity | object | `{}` |  |
-| controlPlane.database.existingSecret | string | `""` | Required. Secret that holds the address of PostgreSQL, such as `postgres://user:password@host:5432/soaig` |
+| controlPlane.database.existingSecret | string | `""` | Secret that holds the address of PostgreSQL, such as `postgres://user:password@host:5432/soaig`. Required without `trial` |
 | controlPlane.database.key | string | `"uri"` | Key of the address in the secret. `uri` is the one of CloudNativePG |
+| controlPlane.database.trial | bool | `false` | Installs a PostgreSQL to try Soaig, with a disk of 1 GiB, but without backup nor replica. Not with Argo CD, which would generate a new password each time |
 | controlPlane.enabled | bool | `true` | Without it, gateways join another one (`gateway.remoteControlPlane`), or run alone on a file (`gateway.config`) |
 | controlPlane.external.annotations | object | `{}` |  |
 | controlPlane.external.enabled | bool | `false` | Opens the synchronization port to gateways outside the cluster. They need a certificate |
