@@ -314,6 +314,10 @@
               "description": "Serves the Ingress objects of the whole cluster that have this class, with their certificates",
               "type": "boolean"
             },
+            "gatewayClassName": {
+              "description": "Name of a `GatewayClass` that the chart creates, to serve the Gateway API too. The cluster must have its definitions",
+              "type": "string"
+            },
             "resources": {
               "type": "object",
               "additionalProperties": true

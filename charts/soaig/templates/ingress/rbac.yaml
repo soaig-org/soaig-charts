@@ -29,6 +29,18 @@ rules:
   - apiGroups: [""]
     resources: [events]
     verbs: [create]
+  {{- if .Values.gateway.ingress.gatewayClassName }}
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses, gateways, httproutes, referencegrants]
+    verbs: [list, watch]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses/status, gateways/status, httproutes/status]
+    verbs: [patch]
+  # Their labels choose the routes of a Gateway.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [list, watch]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

@@ -29,6 +29,9 @@ spec:
             - soaigctl
             - ingress
             - --class={{ $values.className }}
+            {{- with $values.gatewayClassName }}
+            - --gateway-controller=soaig.org/{{ . }}
+            {{- end }}
             - --workspace={{ $values.workspace }}
             - --publish-service={{ .Release.Namespace }}/{{ $name }}-gateway
             - --cluster-domain={{ .Values.clusterDomain }}

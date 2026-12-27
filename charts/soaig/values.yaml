@@ -108,6 +108,8 @@ gateway:
     enabled: false
     # -- `ingressClassName` of these objects. The chart creates this class
     className: soaig
+    # -- Name of a `GatewayClass` that the chart creates, to serve the Gateway API too. The cluster must have its definitions
+    gatewayClassName: ""
     # -- Workspace that receives them, made for that: its services and its routes come from Kubernetes only
     workspace: kubernetes
     resources: # @schema skipProperties:true; additionalProperties:true
