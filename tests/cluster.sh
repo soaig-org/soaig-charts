@@ -91,6 +91,9 @@ test_installation() {
     for pod in $(kube get pods --selector app.kubernetes.io/component=gateway -o 'jsonpath={.items[*].metadata.name}'); do
         retry registered "$namespace.$pod"
     done
+    # The notes of Helm give this command.
+    kube exec deployment/soaig-control-plane -- soaig-control-plane admin-link | grep -q '/portal/#admin-link=' \
+        || die "no link for the first administrator"
 }
 
 # Usage: ingress <host> <path>. The service is the Admin API, in the namespace of the test.
