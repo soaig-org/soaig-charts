@@ -57,6 +57,11 @@ spec:
             - name: SOAIG_TOKEN_FILE
               value: /etc/soaig/tls/token
             {{- end }}
+            {{- with $remote.joinToken.existingSecret }}
+            # Used once by each pod: the control plane then renews its certificate.
+            - name: SOAIG_JOIN_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ . }}, key: {{ $remote.joinToken.key }}}}
+            {{- end }}
             {{- with $values.cluster }}
             - name: SOAIG_CLUSTER
               value: {{ . | quote }}
@@ -112,9 +117,9 @@ spec:
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
             - {name: state, mountPath: /var/lib/soaig}
-            {{- if not $values.config }}
+            {{- if or $trust $remote.existingSecret }}
             - {name: trust, mountPath: /etc/soaig/tls, readOnly: true}
-            {{- else }}
+            {{- else if $values.config }}
             - {name: config, mountPath: /etc/soaig/config, readOnly: true}
             {{- end }}
             {{- if $values.tls.existingSecret }}
@@ -143,10 +148,10 @@ spec:
             sources:
               - configMap: {name: {{ $trust }}}
               - serviceAccountToken: {path: token, audience: soaig-control-plane}
-        {{- else if $remote.address }}
+        {{- else if $remote.existingSecret }}
         - name: trust
           secret: {secretName: {{ $remote.existingSecret }}, defaultMode: 0440}
-        {{- else }}
+        {{- else if $values.config }}
         - name: config
           configMap: {name: {{ include "soaig.fullname" . }}-gateway}
         {{- end }}

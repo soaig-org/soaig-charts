@@ -67,11 +67,11 @@
               "additionalProperties": true
             },
             "enabled": {
-              "description": "Opens the synchronization port to gateways outside the cluster. They need a certificate",
+              "description": "Opens the synchronization port to gateways outside the cluster. They need a join token or a certificate",
               "type": "boolean"
             },
             "from": {
-              "description": "Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the certificate is always checked",
+              "description": "Who can reach the port, as the `from` of a NetworkPolicy. Everyone by default: the token or the certificate is always checked",
               "type": "array",
               "items": {
                 "type": "object",
@@ -255,7 +255,7 @@
           "additionalProperties": false
         },
         "cluster": {
-          "description": "Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it",
+          "description": "Cluster of these gateways, which then only receive its workspaces. Their certificate, or the `service_accounts` of the cluster, must prove it. Not needed with a join token, which gives it",
           "type": "string"
         },
         "config": {
@@ -374,12 +374,25 @@
               "type": "string"
             },
             "existingConfigMap": {
-              "description": "In the same Kubernetes as the control plane, instead of a certificate: a copy of its ConfigMap `\u003crelease\u003e-gateway-trust`",
+              "description": "In the same Kubernetes as the control plane, instead of a token: a copy of its ConfigMap `\u003crelease\u003e-gateway-trust`",
               "type": "string"
             },
             "existingSecret": {
-              "description": "Secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`",
+              "description": "Instead of a token, secret with the files that `soaigctl certs --cluster` writes: `ca.crt`, `tls.crt`, `tls.key` and `signing.pub`",
               "type": "string"
+            },
+            "joinToken": {
+              "type": "object",
+              "properties": {
+                "existingSecret": {
+                  "description": "Secret with the token of a cluster, that `soaigctl join-token --cluster` gives. Each pod obtains its own certificate with it, new ones too: replace the token before its end",
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

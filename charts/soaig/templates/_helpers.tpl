@@ -150,11 +150,15 @@ source of configuration: this control plane, another one, or a file.
 {{- else if not (or .Values.gateway.config $remote.address) -}}
 {{- fail "without control plane, gateway.config or gateway.remoteControlPlane.address is required" -}}
 {{- end -}}
-{{- if and $remote.address (not (or $remote.existingSecret $remote.existingConfigMap)) -}}
-{{- fail "gateway.remoteControlPlane.existingSecret is required: the certificate that identifies the gateways. In the same Kubernetes as the control plane, existingConfigMap replaces it" -}}
+{{- $identities := compact (list $remote.joinToken.existingSecret $remote.existingSecret $remote.existingConfigMap) -}}
+{{- if and $remote.address (not $identities) -}}
+{{- fail "gateway.remoteControlPlane.joinToken.existingSecret is required: the token with which the gateways join. A certificate in existingSecret replaces it or, in the same Kubernetes as the control plane, existingConfigMap" -}}
 {{- end -}}
-{{- if and $remote.existingSecret $remote.existingConfigMap -}}
-{{- fail "gateway.remoteControlPlane.existingSecret and existingConfigMap cannot be used together" -}}
+{{- if and $identities (not $remote.address) -}}
+{{- fail "gateway.remoteControlPlane.address is required: the address of the control plane that the gateways join" -}}
+{{- end -}}
+{{- if gt (len $identities) 1 -}}
+{{- fail "gateway.remoteControlPlane.joinToken.existingSecret, existingSecret and existingConfigMap cannot be used together" -}}
 {{- end -}}
 {{- if and $remote.existingConfigMap (not .Values.gateway.cluster) -}}
 {{- fail "gateway.remoteControlPlane.existingConfigMap needs gateway.cluster: the cluster that accepts the service account of the gateways" -}}

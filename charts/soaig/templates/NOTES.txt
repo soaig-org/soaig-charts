@@ -27,7 +27,7 @@ The database is only for a trial: it has no backup, and no replica.
 {{- end }}
 {{- if .Values.controlPlane.external.enabled }}
 
-Gateways of other clusters join it on port 8005 of the service {{ $name }}-external. Each project needs a certificate:
+Gateways of other clusters join it on port 8005 of the service {{ $name }}-external. Each project needs a token:
 
   https://github.com/soaig-org/soaig-charts/tree/main/charts/soaig#control-plane-of-the-company
 {{- end }}
