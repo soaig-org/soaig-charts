@@ -42,6 +42,8 @@ admin() {
     in_gateway wget -qO - -T 5 --header "Authorization: Bearer $(admin_token)" "http://soaig-admin:8001/v1/$1"
 }
 
+gateway_addresses() { kube get pods --selector app.kubernetes.io/component=gateway -o 'jsonpath={.items[*].status.podIP}'; }
+
 field() { kube get "$1" -o "jsonpath=$2"; }
 
 retry() {
@@ -148,7 +150,13 @@ workspace: kubernetes
 plugins:
   - {name: key, plugin: key-auth, service: $namespace.soaig-admin.admin, config: {}}
 EOF
-    retry status openapi.yaml 401
+    # Each gateway: one that is still connecting serves its previous configuration.
+    protected() {
+        for address in $(gateway_addresses); do
+            in_gateway wget -S -qO /dev/null -T 5 --header "Host: $host" "http://$address:8000/openapi.yaml" 2>&1 | grep -q ' 401 ' || return 1
+        done
+    }
+    retry protected
     kube delete ingress/api
     disabled() { admin workspaces/kubernetes/services | grep -q '"enabled":false.*"name":"'"$namespace.soaig-admin.admin"; }
     retry disabled
@@ -180,7 +188,7 @@ test_firewall() {
 test_scaling() {
     say "New pods join alone, and are ready with the configuration"
     install "$@" --set gateway.replicas=4
-    for address in $(kube get pods --selector app.kubernetes.io/component=gateway -o 'jsonpath={.items[*].status.podIP}'); do
+    for address in $(gateway_addresses); do
         in_gateway wget -qO /dev/null -T 5 "http://$address:8000/healthz" || die "$address does not serve the route"
     done
 }
