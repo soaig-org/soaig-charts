@@ -169,6 +169,9 @@ source of configuration: this control plane, another one, or a file.
 {{- if and .Values.gateway.ingress.enabled (not (and .Values.controlPlane.enabled .Values.gateway.enabled)) -}}
 {{- fail "gateway.ingress needs the control plane and the gateways of this chart" -}}
 {{- end -}}
+{{- if and .Values.gateway.ingress.gatewayClassName (not .Values.gateway.ingress.enabled) -}}
+{{- fail "gateway.ingress.gatewayClassName needs gateway.ingress.enabled" -}}
+{{- end -}}
 {{- if and .Values.gateway.tls.additionalSecrets (not .Values.gateway.tls.existingSecret) -}}
 {{- fail "gateway.tls.additionalSecrets needs a default certificate in gateway.tls.existingSecret" -}}
 {{- end -}}

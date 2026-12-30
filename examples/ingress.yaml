@@ -1,4 +1,4 @@
-# Gateways open to the Internet, that serve the Ingress objects of the cluster.
+# Gateways open to the Internet, that serve the Ingress objects and the Gateway API of the cluster.
 controlPlane:
   database:
     existingSecret: soaig-database
@@ -6,6 +6,8 @@ controlPlane:
 gateway:
   ingress:
     enabled: true
+    # Needs the definitions of the Gateway API in the cluster.
+    gatewayClassName: soaig
   service:
     type: LoadBalancer
     # Keeps the address of the clients, for quotas and address filters.

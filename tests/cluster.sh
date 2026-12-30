@@ -177,6 +177,42 @@ EOF
     retry settled
 }
 
+test_gateway_api() {
+    say "The gateways serve the Gateway API"
+    kubectl apply --server-side \
+        -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml > /dev/null
+    install "$@" --set gateway.ingress.enabled=true,gateway.ingress.gatewayClassName="$namespace"
+    kube apply -f - > /dev/null <<EOF
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: public}
+spec: {gatewayClassName: $namespace, listeners: [{name: http, port: 80, protocol: HTTP}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: api}
+spec:
+  parentRefs: [{name: public}]
+  hostnames: [routes.example]
+  rules:
+    - matches: [{path: {type: Exact, value: /openapi.yaml}}]
+      backendRefs: [{name: soaig-admin, port: 8001}]
+    - matches: [{path: {type: PathPrefix, value: /secure}}]
+      filters: [{type: RequestRedirect, requestRedirect: {scheme: https, statusCode: 301}}]
+EOF
+    # Usage: routed <path> <status>
+    routed() { in_gateway wget -S -qO /dev/null -T 5 --header "Host: routes.example" "http://soaig-gateway/$1" 2>&1 | grep -q " $2 "; }
+    retry routed openapi.yaml 200
+    in_gateway sh -c 'wget -S -qO /dev/null -T 5 --header "Host: routes.example" http://soaig-gateway/secure/x 2>&1 || true' \
+        | grep -q 'https://routes.example/secure/x' || die "no redirection"
+    accepted() { [ "$(field httproute/api '{.status.parents[0].conditions[?(@.type=="Accepted")].status}')" = True ]; }
+    retry accepted
+    kube delete httproute/api gateway/public
+    gone() { routed openapi.yaml 404; }
+    retry gone
+    install "$@"
+}
+
 # Its engine is a process of its own, that the limits of the pod must leave alive.
 test_firewall() {
     say "The firewall stops an attack, and lets the rest through"
@@ -394,6 +430,7 @@ create_namespace
 test_installation "$@"
 test_firewall
 test_ingress "$@"
+test_gateway_api "$@"
 test_scaling "$@"
 test_intruder "$@"
 test_renewal

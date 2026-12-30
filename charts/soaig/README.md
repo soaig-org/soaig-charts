@@ -97,7 +97,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --cluster project-a
+  ltoinel/soaig-gateway:0.11.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -134,7 +134,7 @@ With a certificate, there is no token to revoke. Keep `project-a/tls.crt`, which
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.9.0 certs --dir /certs --revoke project-a
+  ltoinel/soaig-gateway:0.11.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
@@ -218,7 +218,52 @@ The chart starts one more pod, the controller. It fills the workspace `kubernete
 - **Rights**: the controller reads the `Ingress` objects and the services of the whole cluster. It can also read a secret whose name it knows, and only asks for the ones that an `Ingress` names.
 - **`SOAIG_ADMIN_ALLOWED_IPS`**: add the addresses of the pods to it, if you use it.
 
-An `Ingress` without `ingressClassName`, or with the old annotation `kubernetes.io/ingress.class`, is not served, unless the class of Soaig is the default one of the cluster. The Gateway API is not supported yet.
+An `Ingress` without `ingressClassName`, or with the old annotation `kubernetes.io/ingress.class`, is not served, unless the class of Soaig is the default one of the cluster.
+
+### Use the Gateway API
+
+The same controller serves the [Gateway API](https://gateway-api.sigs.k8s.io), the successor of `Ingress`. Install the definitions of its standard channel in the cluster first, then give a name to the class:
+
+```yaml
+gateway:
+  ingress:
+    enabled: true
+    gatewayClassName: soaig
+```
+
+The operator of the cluster declares a `Gateway`, and each team its routes:
+
+```yaml
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: soaig
+spec:
+  gatewayClassName: soaig
+  listeners:
+    - name: https
+      port: 443
+      protocol: HTTPS
+      tls: {certificateRefs: [{name: public-tls}]}
+      allowedRoutes: {namespaces: {from: All}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: orders
+  namespace: shop
+spec:
+  parentRefs: [{name: public, namespace: soaig}]
+  hostnames: [shop.example.com]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /orders}}]
+      backendRefs: [{name: orders, port: 80}]
+```
+
+- **What works**: hosts, paths, headers and methods, weights between services, headers added to the requests, redirections to another scheme, host or port, and `ReferenceGrant`. Anything else, such as timeouts or rewritten paths, refuses the whole `HTTPRoute`: its status says why.
+- **One address**: a `Gateway` does not create gateways. All of them share the ones of the chart, on the ports 80 and 443 of their service, and are not isolated from each other.
+- **Protect an API**: add a plugin to the route in the portal, or to the whole workspace. A rule with several backends has a service of its own.
 
 ## Without control plane
 
@@ -355,6 +400,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
 | gateway.ingress.className | string | `"soaig"` | `ingressClassName` of these objects. The chart creates this class |
 | gateway.ingress.enabled | bool | `false` | Serves the Ingress objects of the whole cluster that have this class, with their certificates |
+| gateway.ingress.gatewayClassName | string | `""` | Name of a `GatewayClass` that the chart creates, to serve the Gateway API too. The cluster must have its definitions |
 | gateway.ingress.resources.limits.memory | string | `"256Mi"` |  |
 | gateway.ingress.resources.requests.cpu | string | `"10m"` |  |
 | gateway.ingress.resources.requests.memory | string | `"32Mi"` |  |
