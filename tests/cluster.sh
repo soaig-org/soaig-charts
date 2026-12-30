@@ -69,8 +69,10 @@ admin_apply() {
         sh -c 'echo "$1" | soaigctl apply -' sh "$(cat)"
 }
 
-# The Admin API of the control plane is a convenient upstream.
+# The Admin API of the control plane is a convenient upstream. The firewall comes
+# from the marketplace, as for a user: its engine is in its package.
 configure() {
+    send PUT installed-plugins/waf '{}'
     admin_apply <<EOF
 format: soaig/v1
 services:

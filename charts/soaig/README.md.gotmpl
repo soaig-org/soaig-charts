@@ -289,6 +289,25 @@ controlPlane:
 
 Then give rights to the groups of the provider, as the [README of soaig-core](https://github.com/soaig-org/soaig-core#change-the-configuration) explains.
 
+## Install plugins
+
+An administrator installs the plugins of the [marketplace](https://soaig.org/marketplace/) from the portal, for all the gateways at once. The pods do not change: the new ones get the plugins with their configuration.
+
+Only the control plane needs the Internet, to reach `raw.githubusercontent.com`, `github.com` and `release-assets.githubusercontent.com`. If it has no access, give it a volume with the catalog and its packages:
+
+```yaml
+controlPlane:
+  settings:
+    SOAIG_MARKETPLACE: /marketplace
+  extraVolumes:
+    - name: marketplace
+      persistentVolumeClaim: {claimName: soaig-marketplace}
+  extraVolumeMounts:
+    - {name: marketplace, mountPath: /marketplace, readOnly: true}
+```
+
+Gateways [without control plane](#without-control-plane) need an image of your own, made from the one of the gateway, with `soaigctl plugin install`. Name the plugins in the setting `SOAIG_PLUGINS`, such as `bundled,waf`.
+
 ## Call LLM providers
 
 The plugin `llm-proxy` reads the key of a provider in a secret of its workspace, never in the configuration. A secret `llm-keys` with the key `openai` gives `secret: openai` to the plugins of the workspace `default`:
