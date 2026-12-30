@@ -50,7 +50,7 @@ To contribute, read the [guide](https://github.com/soaig-org/.github/blob/main/C
 
 ## Publish
 
-Set `version` in `Chart.yaml`, and `appVersion` to a published version of soaig-core. Then a tag such as `v0.1.0` publishes the chart on Docker Hub, signed.
+Set `version` in `Chart.yaml`, and `appVersion` to a published version of soaig-core. Then a tag such as `v0.1.0` publishes the chart on the registry of GitHub, signed.
 
 ## License
 

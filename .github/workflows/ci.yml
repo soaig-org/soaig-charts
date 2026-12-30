@@ -72,8 +72,8 @@ jobs:
           version=$(sed -n 's/^appVersion: //p' charts/soaig/Chart.yaml)
           for name in gateway control-plane; do
             docker build --file "docker/$name.Dockerfile" --build-arg "VERSION=$version" \
-              --tag "ltoinel/soaig-$name:$version" https://github.com/soaig-org/soaig-core.git#main
-            bin/kind load docker-image "ltoinel/soaig-$name:$version"
+              --tag "ghcr.io/soaig-org/soaig-$name:$version" https://github.com/soaig-org/soaig-core.git#main
+            bin/kind load docker-image "ghcr.io/soaig-org/soaig-$name:$version"
           done
       - name: Install, scale, renew, break and upgrade
         run: PATH="$PWD/bin:$PATH" tests/cluster.sh

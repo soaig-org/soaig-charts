@@ -59,7 +59,7 @@ tests:
   - it: uses the image of the version of the chart
     template: gateway/deployment.yaml
     asserts:
-      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: "^ltoinel/soaig-gateway:[0-9]+\\.[0-9]+\\.[0-9]+"}
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: "^ghcr\\.io/soaig-org/soaig-gateway:[0-9]+\\.[0-9]+\\.[0-9]+"}
   - it: accepts another image
     template: gateway/deployment.yaml
     set:
