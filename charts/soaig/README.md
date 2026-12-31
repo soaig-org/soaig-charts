@@ -97,7 +97,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ghcr.io/soaig-org/soaig-gateway:0.11.0 certs --dir /certs --cluster project-a
+  ghcr.io/soaig-org/soaig-gateway:0.12.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -134,7 +134,7 @@ With a certificate, there is no token to revoke. Keep `project-a/tls.crt`, which
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ghcr.io/soaig-org/soaig-gateway:0.11.0 certs --dir /certs --revoke project-a
+  ghcr.io/soaig-org/soaig-gateway:0.12.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
@@ -325,6 +325,25 @@ A new value is used without restart, once Kubernetes has updated the file in the
 Save the database first: going back to an older version, with `helm rollback` too, is not supported once its schema has changed.
 
 `helm upgrade` replaces the control plane and its gateways together, without cutting the traffic. When projects install their own gateways, update the control plane first. Use what a version adds, such as a new plugin, once every gateway runs it: an older one keeps its previous configuration. The [notes of soaig-core](https://github.com/soaig-org/soaig-core/releases) say what else changes.
+
+### From a chart older than 0.10.0
+
+Soaig 0.12.0 moves 23 plugins, such as `waf` and `oidc`, from the image of the gateway to the marketplace. Install those that you use **before** `helm upgrade`. This command finds them, and needs a control plane in 0.11.0:
+
+```bash
+kubectl --namespace soaig run soaig-plugins --rm --attach --restart Never \
+  --image ghcr.io/soaig-org/soaig-gateway:0.12.0 --overrides '{"spec": {"containers": [{
+    "name": "soaig-plugins", "image": "ghcr.io/soaig-org/soaig-gateway:0.12.0",
+    "command": ["soaigctl", "plugin", "missing", "--install"],
+    "env": [{"name": "SOAIG_ADMIN_URL", "value": "http://soaig-admin:8001"},
+      {"name": "SOAIG_ADMIN_TOKEN", "valueFrom": {"secretKeyRef": {"name": "soaig-admin", "key": "token"}}}]}]}}'
+```
+
+If you forgot it, the new gateways are not ready, and the former ones keep serving: do not delete them. Run the command then, and the update ends on its own.
+
+The chart and the images are now on the registry of GitHub. Take the chart from `oci://ghcr.io/soaig-org/charts/soaig`: Docker Hub gets no new version. If your values name an image, change its name too.
+
+### Follow the versions
 
 The portal shows the gateways that are late. For an alert, let Prometheus read the metric `soaig_gateways_to_upgrade`, with the token of a user:
 
