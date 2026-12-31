@@ -291,7 +291,7 @@ Then give rights to the groups of the provider, as the [README of soaig-core](ht
 
 ## Install plugins
 
-An administrator installs the plugins of the [marketplace](https://soaig.org/marketplace/) from the portal, for all the gateways at once. The pods do not change: the new ones get the plugins with their configuration.
+An administrator installs the plugins of the [marketplace](https://soaig.org/marketplace/#install-the-plugins-that-an-update-takes-away) from the portal, for all the gateways at once. The pods do not change: the new ones get the plugins with their configuration.
 
 Only the control plane needs the Internet, to reach `raw.githubusercontent.com`, `github.com` and `release-assets.githubusercontent.com`. If it has no access, give it a volume with the catalog and its packages:
 
@@ -344,6 +344,13 @@ If you forgot it, the new gateways are not ready, and the former ones keep servi
 The chart and the images are now on the registry of GitHub. Take the chart from `oci://ghcr.io/soaig-org/charts/soaig`: Docker Hub gets no new version. If your values name an image, change its name too.
 
 ### Follow the versions
+
+Since Soaig 0.12.0, most plugins come from the [marketplace](https://soaig.org/marketplace/#install-the-plugins-that-an-update-takes-away) and not from the image. Before the update from an older version, install the ones that your configuration uses, with the `soaigctl` of the new version and the token of an administrator. Otherwise, the new gateways have no configuration to serve until you do:
+
+```sh
+export SOAIG_ADMIN_URL=http://localhost:8001 SOAIG_ADMIN_TOKEN=...
+soaigctl plugin missing --install
+```
 
 The portal shows the gateways that are late. For an alert, let Prometheus read the metric `soaig_gateways_to_upgrade`, with the token of a user:
 
