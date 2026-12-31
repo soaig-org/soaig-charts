@@ -13,7 +13,7 @@ Soaig, the minimalist and open source gateway for your APIs. This chart installs
 One command installs everything, with a PostgreSQL that has a disk but no backup and no replica:
 
 ```bash
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig --create-namespace \
+helm install soaig oci://ghcr.io/soaig-org/charts/soaig --namespace soaig --create-namespace \
   --set controlPlane.database.trial=true
 ```
 
@@ -33,7 +33,7 @@ kubectl create namespace soaig
 kubectl --namespace soaig create secret generic soaig-database \
   --from-literal=uri='postgres://user:password@host:5432/soaig'
 
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
+helm install soaig oci://ghcr.io/soaig-org/charts/soaig --namespace soaig \
   --set controlPlane.database.existingSecret=soaig-database
 ```
 
@@ -48,7 +48,7 @@ To serve the `Ingress` objects of the cluster, see [below](#serve-the-ingress-ob
 The control plane runs in one cluster, and opens its synchronization port, 8005, to the others. In that cluster, install it with [`examples/central.yaml`](https://github.com/soaig-org/soaig-charts/blob/main/examples/central.yaml), where `controlPlane.external.hosts` has the name that gateways use:
 
 ```bash
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace soaig \
+helm install soaig oci://ghcr.io/soaig-org/charts/soaig --namespace soaig \
   --values examples/central.yaml
 ```
 
@@ -79,7 +79,7 @@ In the Kubernetes of the project, put it in a secret and install the gateways wi
 kubectl create namespace project-a
 kubectl --namespace project-a create secret generic soaig-join-token --from-file token
 rm token
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-a \
+helm install soaig oci://ghcr.io/soaig-org/charts/soaig --namespace project-a \
   --values examples/project.yaml
 ```
 
@@ -97,7 +97,7 @@ for file in ca.crt ca.key signing.key signing.pub; do
     -o "go-template={{index .data \"$file\" | base64decode}}" > "certs/authority/$file"
 done
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.11.0 certs --dir /certs --cluster project-a
+  ghcr.io/soaig-org/soaig-gateway:0.12.0 certs --dir /certs --cluster project-a
 rm -r certs/authority
 ```
 
@@ -134,7 +134,7 @@ With a certificate, there is no token to revoke. Keep `project-a/tls.crt`, which
 
 ```bash
 docker run --rm --user "$(id -u)" --volume "$PWD/certs:/certs" --entrypoint soaigctl \
-  ltoinel/soaig-gateway:0.11.0 certs --dir /certs --revoke project-a
+  ghcr.io/soaig-org/soaig-gateway:0.12.0 certs --dir /certs --revoke project-a
 kubectl --namespace soaig patch secret soaig-authority \
   --patch "{\"data\": {\"crl.pem\": \"$(base64 < certs/authority/crl.pem | tr -d '\n')\"}}"
 kubectl --namespace soaig create job --from=cronjob/soaig-certificates soaig-revocation
@@ -173,7 +173,7 @@ for file in ca.crt signing.pub; do
 done
 kubectl --namespace project-b create configmap soaig-gateway-trust \
   --from-file ca.crt --from-file signing.pub
-helm install soaig oci://registry-1.docker.io/ltoinel/soaig --namespace project-b \
+helm install soaig oci://ghcr.io/soaig-org/charts/soaig --namespace project-b \
   --values examples/namespace.yaml
 ```
 
@@ -326,6 +326,25 @@ Save the database first: going back to an older version, with `helm rollback` to
 
 `helm upgrade` replaces the control plane and its gateways together, without cutting the traffic. When projects install their own gateways, update the control plane first. Use what a version adds, such as a new plugin, once every gateway runs it: an older one keeps its previous configuration. The [notes of soaig-core](https://github.com/soaig-org/soaig-core/releases) say what else changes.
 
+### From a chart older than 0.10.0
+
+Soaig 0.12.0 moves 23 plugins, such as `waf` and `oidc`, from the image of the gateway to the marketplace. Install those that you use **before** `helm upgrade`. This command finds them, and needs a control plane in 0.11.0:
+
+```bash
+kubectl --namespace soaig run soaig-plugins --rm --attach --restart Never \
+  --image ghcr.io/soaig-org/soaig-gateway:0.12.0 --overrides '{"spec": {"containers": [{
+    "name": "soaig-plugins", "image": "ghcr.io/soaig-org/soaig-gateway:0.12.0",
+    "command": ["soaigctl", "plugin", "missing", "--install"],
+    "env": [{"name": "SOAIG_ADMIN_URL", "value": "http://soaig-admin:8001"},
+      {"name": "SOAIG_ADMIN_TOKEN", "valueFrom": {"secretKeyRef": {"name": "soaig-admin", "key": "token"}}}]}]}}'
+```
+
+If you forgot it, the new gateways are not ready, and the former ones keep serving: do not delete them. Run the command then, and the update ends on its own.
+
+The chart and the images are now on the registry of GitHub. Take the chart from `oci://ghcr.io/soaig-org/charts/soaig`: Docker Hub gets no new version. If your values name an image, change its name too.
+
+### Follow the versions
+
 The portal shows the gateways that are late. For an alert, let Prometheus read the metric `soaig_gateways_to_upgrade`, with the token of a user:
 
 ```yaml
@@ -384,7 +403,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | controlPlane.extraVolumeMounts | list | `[]` |  |
 | controlPlane.extraVolumes | list | `[]` | More volumes, for the schemas of your plugins for example |
 | controlPlane.image.pullPolicy | string | `"IfNotPresent"` |  |
-| controlPlane.image.repository | string | `"ltoinel/soaig-control-plane"` |  |
+| controlPlane.image.repository | string | `"ghcr.io/soaig-org/soaig-control-plane"` |  |
 | controlPlane.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
 | controlPlane.networkPolicy.adminFrom | list | `[]` | Who else can reach the Admin API, as the `from` of a [NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/) |
 | controlPlane.networkPolicy.enabled | bool | `true` | Only gateways reach the synchronization port, and only the pods of the namespace the Admin API |
@@ -415,7 +434,7 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.extraVolumeMounts | list | `[]` |  |
 | gateway.extraVolumes | list | `[]` | More volumes, for the code of your plugins for example |
 | gateway.image.pullPolicy | string | `"IfNotPresent"` |  |
-| gateway.image.repository | string | `"ltoinel/soaig-gateway"` |  |
+| gateway.image.repository | string | `"ghcr.io/soaig-org/soaig-gateway"` |  |
 | gateway.image.tag | string | `""` | The version of the chart by default (`appVersion`) |
 | gateway.ingress.className | string | `"soaig"` | `ingressClassName` of these objects. The chart creates this class |
 | gateway.ingress.enabled | bool | `false` | Serves the Ingress objects of the whole cluster that have this class, with their certificates |

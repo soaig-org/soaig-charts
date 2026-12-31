@@ -12,7 +12,7 @@ controlPlane:
   enabled: true
   replicas: 2 # @schema type:integer; minimum:1
   image:
-    repository: ltoinel/soaig-control-plane
+    repository: ghcr.io/soaig-org/soaig-control-plane
     # -- The version of the chart by default (`appVersion`)
     tag: ""
     pullPolicy: IfNotPresent # @schema enum:[Always, IfNotPresent, Never]
@@ -73,7 +73,7 @@ gateway:
   # -- Ignored when `autoscaling` is enabled
   replicas: 2 # @schema type:integer; minimum:1
   image:
-    repository: ltoinel/soaig-gateway
+    repository: ghcr.io/soaig-org/soaig-gateway
     # -- The version of the chart by default (`appVersion`)
     tag: ""
     pullPolicy: IfNotPresent # @schema enum:[Always, IfNotPresent, Never]
