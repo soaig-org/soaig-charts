@@ -231,6 +231,16 @@ test_scaling() {
     done
 }
 
+test_status_port() {
+    say "Another namespace reaches the APIs, and not the status port"
+    address=$(gateway_addresses | cut -d ' ' -f 1)
+    in_gateway wget -qO /dev/null -T 5 "http://$address:8100/metrics" || die "the namespace does not reach the status port"
+    kubectl --namespace default run soaig-outside --rm --attach --quiet --restart Never \
+        --image "$(field deployment/soaig-gateway '{.spec.template.spec.containers[0].image}')" --command -- \
+        sh -c "wget -qO /dev/null -T 5 http://$address:8000/healthz && ! wget -qO /dev/null -T 5 http://$address:8100/metrics" \
+        || die "the network policy of the gateways does not apply"
+}
+
 # The same pod as a gateway, with the account of someone else.
 test_intruder() {
     say "A pod with another account gets no configuration"
@@ -434,6 +444,7 @@ test_firewall
 test_ingress "$@"
 test_gateway_api "$@"
 test_scaling "$@"
+test_status_port
 test_intruder "$@"
 test_renewal
 test_without_control_plane

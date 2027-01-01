@@ -1,0 +1,25 @@
+suite: notes
+templates: [NOTES.txt]
+set:
+  controlPlane.database.trial: true
+tests:
+  - it: says that the network policy may refuse Prometheus
+    set:
+      gateway.podMonitor.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: gateway.networkPolicy.statusFrom
+  - it: says nothing about it once Prometheus is named
+    set:
+      gateway.podMonitor.enabled: true
+      gateway.networkPolicy.statusFrom: [{namespaceSelector: {}}]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: statusFrom
+  - it: says nothing about it without network policy
+    set:
+      gateway.podMonitor.enabled: true
+      gateway.networkPolicy.enabled: false
+    asserts:
+      - notMatchRegexRaw:
+          pattern: statusFrom

@@ -134,8 +134,13 @@ gateway:
     maxReplicas: 10 # @schema type:integer; minimum:1
     # -- Percentage of the CPU request
     targetCPUUtilization: 70
+  networkPolicy:
+    # -- Only the pods of the namespace reach the status port, which has the metrics and no password. Everyone reaches HTTP and HTTPS. By default, a new installation has it, and an older one that is updated does not
+    enabled: null # @schema type:[boolean, null]
+    # -- Who else can reach the status port, such as Prometheus in another namespace, as the `from` of a NetworkPolicy
+    statusFrom: [] # @schema item:object; itemAdditionalProperties:true
   podMonitor:
-    # -- Needs the Prometheus operator
+    # -- Needs the Prometheus operator, and its Prometheus in `networkPolicy.statusFrom`
     enabled: false
     labels: {} # @schema additionalProperties:true
     interval: 30s

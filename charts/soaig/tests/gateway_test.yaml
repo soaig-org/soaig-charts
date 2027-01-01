@@ -1,5 +1,5 @@
 suite: gateway
-templates: [gateway/deployment.yaml, gateway/config.yaml, gateway/service.yaml, gateway/autoscaler.yaml, gateway/podmonitor.yaml]
+templates: [gateway/deployment.yaml, gateway/config.yaml, gateway/service.yaml, gateway/autoscaler.yaml, gateway/podmonitor.yaml, gateway/networkpolicy.yaml]
 release: {name: soaig, namespace: edge}
 set:
   controlPlane.database.existingSecret: database
@@ -148,3 +148,45 @@ tests:
       - equal: {path: spec.template.spec.tolerations, value: [{key: edge, operator: Exists}]}
       - exists: {path: spec.template.spec.affinity}
       - notExists: {path: spec.template.spec.topologySpreadConstraints}
+
+  - it: opens its status port to the namespace, and to whom is added
+    template: gateway/networkpolicy.yaml
+    set:
+      gateway.networkPolicy.statusFrom: [{namespaceSelector: {matchLabels: {team: ops}}}]
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports: [{port: http}, {port: https}]
+            - ports: [{port: status}]
+              from: [{podSelector: {}}, {namespaceSelector: {matchLabels: {team: ops}}}]
+
+  - it: leaves the network of an installation that is updated as it was
+    template: gateway/networkpolicy.yaml
+    release: {upgrade: true}
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: keeps the network policy of an installation that has one
+    template: gateway/networkpolicy.yaml
+    release: {upgrade: true}
+    kubernetesProvider:
+      scheme:
+        networking.k8s.io/v1/NetworkPolicy: {gvr: {group: networking.k8s.io, version: v1, resource: networkpolicies}, namespaced: true}
+      objects:
+        - {apiVersion: networking.k8s.io/v1, kind: NetworkPolicy, metadata: {name: soaig-gateway, namespace: edge}}
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: closes the status port of an older installation that asks for it
+    template: gateway/networkpolicy.yaml
+    release: {upgrade: true}
+    set: {gateway.networkPolicy.enabled: true}
+    asserts:
+      - hasDocuments: {count: 1}
+
+  - it: can do without network policy
+    template: gateway/networkpolicy.yaml
+    set: {gateway.networkPolicy.enabled: false}
+    asserts:
+      - hasDocuments: {count: 0}

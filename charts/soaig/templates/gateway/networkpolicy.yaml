@@ -1,0 +1,26 @@
+{{- if .Values.gateway.enabled -}}
+{{- $component := dict "root" $ "component" "gateway" -}}
+{{- $policy := .Values.gateway.networkPolicy -}}
+{{- /* An update must not cut a monitoring that works: without a choice, only a new installation has the policy, then keeps it. */ -}}
+{{- $existing := lookup "networking.k8s.io/v1" "NetworkPolicy" .Release.Namespace (printf "%s-gateway" (include "soaig.fullname" .)) -}}
+{{- $default := or .Release.IsInstall (not (empty $existing)) -}}
+{{- if ternary $default $policy.enabled (kindIs "invalid" $policy.enabled) -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  {{- include "soaig.metadata" $component | nindent 2 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "soaig.selectorLabels" $component | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: http}, {port: https}]
+    - ports: [{port: status}]
+      from:
+        - podSelector: {}
+        {{- with $policy.statusFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}
+{{- end }}

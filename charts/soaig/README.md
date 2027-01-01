@@ -381,7 +381,7 @@ This user needs the role `viewer` in one workspace of each cluster. The token la
 - With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret` and `controlPlane.database.existingSecret`. The generated token and the password of the trial database would change each time.
 - The trial database keeps its secret and its disk after `helm uninstall`: a later installation finds them again.
 - The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
-- The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
+- The status port of the gateways, 8100, is not in the service. It has no password: in a new installation, only the pods of the namespace reach it, and those of `gateway.networkPolicy.statusFrom`, such as Prometheus. An older one that is updated stays as it is: set `gateway.networkPolicy.enabled` to `true` once your Prometheus is in the list. With Argo CD, or any tool that uses `helm template`, every installation counts as a new one. The network of the cluster must apply the policies.
 
 ## Requirements
 
@@ -450,9 +450,11 @@ Kubernetes >=1.30.0-0. The tests run on 1.37.
 | gateway.ingress.resources.requests.cpu | string | `"10m"` |  |
 | gateway.ingress.resources.requests.memory | string | `"32Mi"` |  |
 | gateway.ingress.workspace | string | `"kubernetes"` | Workspace that receives them, made for that: its services and its routes come from Kubernetes only |
+| gateway.networkPolicy.enabled | string | `nil` | Only the pods of the namespace reach the status port, which has the metrics and no password. Everyone reaches HTTP and HTTPS. By default, a new installation has it, and an older one that is updated does not |
+| gateway.networkPolicy.statusFrom | list | `[]` | Who else can reach the status port, such as Prometheus in another namespace, as the `from` of a NetworkPolicy |
 | gateway.nodeSelector | object | `{}` |  |
 | gateway.podAnnotations | object | `{}` |  |
-| gateway.podMonitor.enabled | bool | `false` | Needs the Prometheus operator |
+| gateway.podMonitor.enabled | bool | `false` | Needs the Prometheus operator, and its Prometheus in `networkPolicy.statusFrom` |
 | gateway.podMonitor.interval | string | `"30s"` |  |
 | gateway.podMonitor.labels | object | `{}` |  |
 | gateway.priorityClassName | string | `""` |  |
