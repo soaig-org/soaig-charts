@@ -5,6 +5,10 @@ Soaig is starting. Follow it with:
 {{- if .Values.gateway.enabled }}
 
 The gateway answers in the cluster on http://{{ $name }}-gateway.{{ .Release.Namespace }}:{{ .Values.gateway.service.httpPort }}
+{{- if and .Values.gateway.podMonitor.enabled (not .Values.gateway.networkPolicy.statusFrom) (ne .Values.gateway.networkPolicy.enabled false) }}
+
+Their network policy may refuse a Prometheus of another namespace. Name it in gateway.networkPolicy.statusFrom.
+{{- end }}
 {{- end }}
 {{- if .Values.controlPlane.enabled }}
 
