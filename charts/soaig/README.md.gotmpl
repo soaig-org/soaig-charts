@@ -381,7 +381,7 @@ This user needs the role `viewer` in one workspace of each cluster. The token la
 - With Argo CD, or any tool that uses `helm template`, set `controlPlane.adminToken.existingSecret` and `controlPlane.database.existingSecret`. The generated token and the password of the trial database would change each time.
 - The trial database keeps its secret and its disk after `helm uninstall`: a later installation finds them again.
 - The Admin API and the portal speak plain HTTP and the service is only for the cluster. Put a proxy with TLS in front to open it.
-- The status port of the gateways, 8100, is not in the service. It has no password: restrict it with a network policy if the cluster is shared.
+- The status port of the gateways, 8100, is not in the service. It has no password: in a new installation, only the pods of the namespace reach it, and those of `gateway.networkPolicy.statusFrom`, such as Prometheus. An older one that is updated stays as it is: set `gateway.networkPolicy.enabled` to `true` once your Prometheus is in the list. With Argo CD, or any tool that uses `helm template`, every installation counts as a new one. The network of the cluster must apply the policies.
 
 {{ template "chart.requirementsSection" . }}
 

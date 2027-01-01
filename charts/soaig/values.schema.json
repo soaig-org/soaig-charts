@@ -329,6 +329,27 @@
           },
           "additionalProperties": false
         },
+        "networkPolicy": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "description": "Only the pods of the namespace reach the status port, which has the metrics and no password. Everyone reaches HTTP and HTTPS. By default, a new installation has it, and an older one that is updated does not",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "statusFrom": {
+              "description": "Who else can reach the status port, such as Prometheus in another namespace, as the `from` of a NetworkPolicy",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "nodeSelector": {
           "type": "object",
           "additionalProperties": true
@@ -341,7 +362,7 @@
           "type": "object",
           "properties": {
             "enabled": {
-              "description": "Needs the Prometheus operator",
+              "description": "Needs the Prometheus operator, and its Prometheus in `networkPolicy.statusFrom`",
               "type": "boolean"
             },
             "interval": {
